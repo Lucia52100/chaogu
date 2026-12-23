@@ -85,7 +85,18 @@ docs/stock-game-plan.md 设计取舍、规则来源与已确认范围
 
 ## 部署
 
-推送到 `main` 后，GitHub Actions 会运行测试、构建并发布到 GitHub Pages（工作流见 `.github/workflows/deploy.yml`）。首次启用需在仓库 Settings → Pages 将 Source 设为 GitHub Actions；也可在 Actions 页手动运行 `Deploy to GitHub Pages`。
+仓库的 GitHub Pages 直接读取 `main` 分支的 `/docs` 目录（Settings → Pages → Source: Deploy from a branch）。`docs/` 里保存了最新静态构建，旁边的 `stock-game-plan.md` 仍保留为设计文档。
+
+更新代码后发布：
+
+```bash
+npm test
+npm run build:pages   # 构建并同步 dist/ 到 docs/（保留设计文档）
+git add docs && git commit -m "chore: publish latest build"
+git push
+```
+
+页面使用相对资源路径，也可以把 `dist/` 直接放到其他静态托管服务的任意子目录。改动规则或游戏逻辑后，请顺手更新测试与对应的说明。
 
 ## 许可
 
