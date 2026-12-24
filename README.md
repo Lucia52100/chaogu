@@ -78,7 +78,7 @@ CREDITS.md               外部照片来源
 
 为了节奏轻快，游戏没有真实撮合队列与流动性，也不处理分红送转、配股、融资融券、期权、可转债等；涨跌停与费用按游戏实际展示为准。现实交易请以交易所和券商最新公告为准。
 
-房间与陈设照片来自 Unsplash，作者与来源列在 [CREDITS.md](CREDITS.md)。游戏代码以 [MIT](LICENSE) 许可发布。
+房间与陈设照片来自 Wikimedia Commons，作者、许可与来源列在 [CREDITS.md](CREDITS.md)。游戏代码以 [MIT](LICENSE) 许可发布。
 
 ## 部署
 
