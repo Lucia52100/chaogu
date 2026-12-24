@@ -20,13 +20,13 @@ export function WelcomeScreen({ onEnter, storageWarning }: WelcomeScreenProps) {
     <main className="v3-welcome">
       <section className="v3-welcome-visual" aria-label="房间照片">
         <figure className="v3-welcome-shot shot-a">
-          <img src="/images/life/rest-3.jpg" alt="" />
+          <img src="./images/life/rest-3.jpg" alt="" />
         </figure>
         <figure className="v3-welcome-shot shot-b">
-          <img src="/images/life/hobby-3.jpg" alt="" />
+          <img src="./images/life/hobby-3.jpg" alt="" />
         </figure>
         <figure className="v3-welcome-shot shot-c">
-          <img src="/images/life/green-1.jpg" alt="" />
+          <img src="./images/life/green-1.jpg" alt="" />
         </figure>
         <div className="v3-welcome-stamp" aria-hidden="true">
           <span>红绿</span>

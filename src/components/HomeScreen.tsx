@@ -94,7 +94,7 @@ export function HomeScreen({ account, onContinue, onStartNew, onGoLife, onOpenRu
 
         <aside className="v3-home-side">
           <button type="button" className="v3-room-card" onClick={onGoLife}>
-            <img src="/images/life/rest-1.jpg" alt="圆角茶几与客厅" />
+            <img src="./images/life/rest-1.jpg" alt="圆角茶几与客厅" />
             <span className="v3-room-card-copy">
               <span className="v3-kicker">小屋</span>
               <strong>{overview.overallName}</strong>
