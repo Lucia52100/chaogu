@@ -1,78 +1,70 @@
 import { pickOne, randInt, rngFor } from './rng'
 import { SECTORS, STOCK_DEFS, STOCK_BY_ID } from './universe'
-import type { ActiveEvent, MorningBrief, NewsItem, StockDef } from './types'
+import type { ActiveEvent, MorningBrief, NewsItem, Sector, StockDef } from './types'
 
 type Quality = 'strong' | 'normal' | 'fluff'
 type Scenario = 'contract' | 'earnings' | 'priceHike' | 'buyback' | 'regulator' | 'cost' | 'earningsMiss'
 
 const FLAVOR: Record<Quality, string> = {
-  strong: '硬菜',
-  normal: '家常菜',
-  fluff: '气氛组',
+  strong: '强信号',
+  normal: '中信号',
+  fluff: '弱信号',
 }
 
-const PROJECTS = [
-  '城市冷链仓',
-  '东南亚储能柜',
-  '便利店早餐柜',
-  '低空物流基站',
-  '连锁酒店布草',
-  '新能源电池托盘',
-  '卫星互联网终端',
-  '服务器液冷模组',
-  '社区冷柜',
-  '宠物医院影像系统',
-]
-
-const PRODUCTS = [
-  '小规格电池',
-  '工业涂层',
-  '云存储套餐',
-  '高纤饼干',
-  '旗舰芯片',
-  '智能机械臂',
-  '冷链箱',
-  '工业连接器',
-  '影视版权包',
-  '医用辅料',
-]
-
-const COST_ITEMS = ['铜箔', '锂盐', '包装纸', '天然气', '海运费', '硅片', '乳清粉', '人工成本']
+const POSITIVE_SCENARIOS: Scenario[] = ['contract', 'earnings', 'priceHike', 'buyback']
+const NEGATIVE_SCENARIOS: Scenario[] = ['regulator', 'cost', 'earningsMiss']
 
 const RUMOR_SUBJECTS = [
-  '正在谈一笔大收购',
-  '即将拿下一笔神秘的海外大单',
-  '准备发布一款“颠覆行业”的新品',
-  '要引入一位知名战略投资者',
-  '即将收到一笔大额政府补贴',
-]
-
-const QUIPS = [
-  '先读小报再下单，键盘不会长腿跑。',
-  '今天的研究点只有两点，别用来研究午饭吃什么。',
-  '消息是消息，价格是价格，仓位是你自己的。',
-  '涨停板不会因为你盯得久就开门。',
-  '别让分时图决定你的心跳频率。',
-  '能收手的时候收一点，小日子不会嫌钱少。',
-  '市场每天都有新故事，你的本金可不常更新。',
-  '看不懂就少买一点，这不是投资建议，是游戏里的生存本能。',
-  '纸上富贵算不上富贵，小铺老板只认生活钱包。',
-  '账户红一天别飘，绿一天也别把键盘吃了。',
+  '正在接触一笔大额订单',
+  '计划收购一家同赛道公司',
+  '准备发布新一代产品',
+  '在洽谈一轮战略融资',
+  '可能中标一个地方项目',
 ]
 
 const MARKET_NOTES = [
-  '隔夜外盘：没有惊喜，也没有惊吓。',
-  '汇率温吞，油价打了个哈欠。',
-  '资金面：不松不紧，像周一早上的地铁。',
-  '隔壁板块昨天很热闹，今天暂无接力消息。',
-  '宏观日历上没什么大事，适合专心看自己的持仓。',
-  '银行间市场风平浪静，交易员的咖啡比指数波动大。',
-  '今天的行情，可能更多由个股自己的故事决定。',
+  '隔夜外盘小幅收涨。油价持平，汇率窄幅波动。',
+  '资金面偏中性，早盘没有重要数据发布。',
+  '商品期货涨跌互现；周期板块待观察。',
+  '隔夜科技股分化，成长板块情绪一般。',
+  '港股早盘平稳，北向资金暂无明确方向。',
+  '消息面较淡，个股更多跟随自身公告。',
+  '原油小幅回落，航运与化工成本压力略缓。',
 ]
 
-const QUALITIES: Quality[] = ['strong', 'normal', 'fluff']
-const POSITIVE_SCENARIOS: Scenario[] = ['contract', 'earnings', 'priceHike', 'buyback']
-const NEGATIVE_SCENARIOS: Scenario[] = ['regulator', 'cost', 'earningsMiss']
+const QUIPS = [
+  '故事先看原文，再决定要不要下单。',
+  '今天有 2 点研究额度。',
+  '追高前先看涨停价和成交量。',
+  '买入前确认自己愿意拿过夜。',
+  '挂单没成交，先看价格，再看情绪。',
+  '能用限价单，就别急着用市价单。',
+  '先算手续费，再算这一笔值不值。',
+  '仓位留有余地，明天才有选择。',
+]
+
+const SECTOR_THEMES: Record<Sector, { good: string[]; bad: string[] }> = {
+  消费: {
+    good: ['暑期备货提前，商超与电商开始补库', '新品动销好于预期，渠道追加订单', '原料价格回落，毛利空间小幅修复'],
+    bad: ['渠道折扣延续，部分品类毛利承压', '终端需求偏弱，商超下调进货计划', '广告与流量费用上涨，利润率受挤压'],
+  },
+  科技: {
+    good: ['算力与端侧设备订单回暖，多家公司上调排产', '大客户延长交付周期，国产替代进程提速', '新品验证通过，下游厂商开始小批量采购'],
+    bad: ['海外客户延后验收，行业库存去化较慢', '研发投入上升，部分公司下调短期利润率指引', '芯片与服务器价格竞争加剧，订单毛利承压'],
+  },
+  制造: {
+    good: ['设备更新项目集中招标，工厂排产回升', '出口订单改善，部分品类交货期拉长', '原材料价格回落，加工企业利润修复'],
+    bad: ['钢材与运费上涨，加工企业承接意愿下降', '下游延后提货，部分工厂库存走高', '同质化产能投放，产品报价继续下探'],
+  },
+  医药: {
+    good: ['医保谈判结果落地，创新器械入院提速', '医院采购恢复，部分药品与耗材补库', '临床进度快于计划，多家公司上调收入指引'],
+    bad: ['集采续约报价下调，仿制药与耗材承压', '医院控费趋严，部分耗材采购延后', '临床入组不及预期，研发支出仍需确认'],
+  },
+  文旅: {
+    good: ['假期预订量好于节前，酒店与景区上调接待计划', '亲子游与短途游升温，部分线路售罄', '演唱会加场，周边酒店与交通订单增加'],
+    bad: ['淡季客流回落，景区与演出场地提高折扣', '短途游分流，传统景区预订量不及预期', '人工与维护成本上升，门店扩张暂缓'],
+  },
+}
 
 function cards(original: string, peers: string, heat: string): NewsItem['cards'] {
   return [
@@ -83,37 +75,29 @@ function cards(original: string, peers: string, heat: string): NewsItem['cards']
 }
 
 function qualityFromRoll(roll: number): Quality {
-  if (roll < 0.32) return 'strong'
-  if (roll < 0.78) return 'normal'
-  return 'fluff'
-}
-
-function negativeQualityFromRoll(roll: number): Quality {
-  if (roll < 0.28) return 'strong'
+  if (roll < 0.3) return 'strong'
   if (roll < 0.76) return 'normal'
   return 'fluff'
 }
 
 function signedImpacts(scenario: Scenario, quality: Quality): { impacts: number[]; tone: NewsItem['tone'] } {
   const positive = POSITIVE_SCENARIOS.includes(scenario)
-
   if (positive) {
     const table: Record<Exclude<Scenario, 'regulator' | 'cost' | 'earningsMiss'>, Record<Quality, number[]>> = {
-      contract: { strong: [520, 110], normal: [290, 50], fluff: [120, -80] },
-      earnings: { strong: [480, 60], normal: [250, 20], fluff: [110, -90] },
-      priceHike: { strong: [370, 80], normal: [200, 30], fluff: [90, -40] },
-      buyback: { strong: [260, 60], normal: [140, 20], fluff: [60, -30] },
+      contract: { strong: [540, 100], normal: [290, 45], fluff: [120, -75] },
+      earnings: { strong: [460, 60], normal: [240, 20], fluff: [100, -80] },
+      priceHike: { strong: [360, 70], normal: [190, 25], fluff: [80, -35] },
+      buyback: { strong: [250, 50], normal: [135, 18], fluff: [55, -25] },
     }
     return {
       impacts: table[scenario as Exclude<Scenario, 'regulator' | 'cost' | 'earningsMiss'>][quality],
       tone: quality === 'fluff' ? 'mixed' : 'good',
     }
   }
-
   const table: Record<'regulator' | 'cost' | 'earningsMiss', Record<Quality, number[]>> = {
-    regulator: { strong: [-500, -90], normal: [-250, -30], fluff: [-90, 60] },
-    cost: { strong: [-380, -60], normal: [-190, -20], fluff: [-80, 40] },
-    earningsMiss: { strong: [-480, -60], normal: [-250, -10], fluff: [-100, 60] },
+    regulator: { strong: [-500, -80], normal: [-240, -25], fluff: [-85, 55] },
+    cost: { strong: [-370, -55], normal: [-185, -15], fluff: [-75, 35] },
+    earningsMiss: { strong: [-470, -55], normal: [-240, -10], fluff: [-95, 55] },
   }
   return {
     impacts: table[scenario as 'regulator' | 'cost' | 'earningsMiss'][quality],
@@ -124,30 +108,30 @@ function signedImpacts(scenario: Scenario, quality: Quality): { impacts: number[
 function companyHeat(quality: Quality, tone: NewsItem['tone'], rng: () => number): string {
   if (tone === 'bad') {
     return pickOne(rng, [
-      '讨论区里持仓的人在互相打气，空仓的人在旁边看烟花。热度不低，但更多是情绪，不是基本面已经拐头。',
-      '热搜还挂着，可成交已经比早盘冷静了。坏消息的第一波冲击往往最急，后面要看有没有新的实锤。',
+      '讨论区热度偏高，但多数只是在互相打气。坏消息会不会继续发酵，还要看下一份公告。',
+      '热搜还在，成交已比开盘冷静。先看有没有新的实质性消息，再判断抛压。',
     ])
   }
   if (quality === 'strong') {
     return pickOne(rng, [
-      '讨论区已经有人在翻同款关键词，热度偏高。开盘可能被抢得很急——研究结论不等于必须追高。',
-      '这份公告被转进了好几个群，连平时只聊基金的人也在问。气氛很热，留给冷静思考的时间不多。',
+      '讨论度高，转帖里有人急着挂高价。研究结论不等于必须追高，先看竞价和买盘厚度。',
+      '热度偏高，开盘可能被抢。成交放得很快，但这类情绪通常不持久。',
     ])
   }
   if (quality === 'fluff') {
     return pickOne(rng, [
-      '标题很响，讨论却不深。开盘可能有人愿意买单，但热度退潮也快，别把音量当含金量。',
-      '群里有人发了个“懂了”，可真正点开公告的人不多。情绪来得快，去得也快。',
+      '标题显眼，点开公告的人不多。情绪可能高开低走，别把声量当含金量。',
+      '只有少数群在转，讨论没有继续发散。若有人抬价，追买的性价比通常不高。',
     ])
   }
   return pickOne(rng, [
-    '热度一般，没有全网刷屏。股价更可能按原来的节奏走，而不是突然被抬上天。',
-    '讨论量比平时多一点，但远没到拥挤。好消息有，追价的人未必有那么多。',
+    '热度一般，股价更可能回到原来的波动节奏。',
+    '讨论量略高于平时，但还不拥挤。好消息有，追价的人未必多。',
   ])
 }
 
-interface CompanyStory {
-  scenario: Scenario
+interface Story {
+  scenario?: Scenario
   headline: string
   summary: string
   source: string
@@ -157,36 +141,29 @@ interface CompanyStory {
   cards: NewsItem['cards']
 }
 
-function buildCompanyStory(rng: () => number, stock: StockDef): CompanyStory {
-  const positive = rng() < 0.57
+function buildCompanyStory(rng: () => number, stock: StockDef): Story {
+  const positive = rng() < 0.56
   const scenario = positive ? pickOne(rng, POSITIVE_SCENARIOS) : pickOne(rng, NEGATIVE_SCENARIOS)
-  const quality = positive ? qualityFromRoll(rng()) : negativeQualityFromRoll(rng())
+  const quality = positive ? qualityFromRoll(rng()) : qualityFromRoll(rng() + 0.04)
   const { impacts, tone } = signedImpacts(scenario, quality)
-  const time = `08:${randInt(rng, 5, 46).toString().padStart(2, '0')}`
-  void time
+  const offering = stock.offering
+  const input = stock.input
 
   if (scenario === 'contract') {
-    const project = pickOne(rng, PROJECTS)
     const ratio = quality === 'strong' ? randInt(rng, 26, 52) : quality === 'normal' ? randInt(rng, 9, 22) : randInt(rng, 2, 6)
     const amount = (0.6 + rng() * 5.4).toFixed(1)
+    const quarters = randInt(rng, 2, 8)
     const prepay = quality === 'strong' ? 30 : quality === 'normal' ? 15 : 0
-    const headline = `「${stock.name}」拿下${project}订单`
-    const summary = `公告称，公司签署约 ${amount} 亿元合同${prepay ? '，并已收到部分预付款' : ''}。听着挺大，具体还要看它占营收多少、什么时候交付。`
     return {
-      scenario,
-      headline,
-      summary,
-      source: '公司公告',
-      tag: '公告',
-      tone,
-      impactsBps: impacts,
+      scenario, tone, impactsBps: impacts,
+      headline: `「${stock.name}」签下 ${offering} 供货合同`,
+      summary: `公告称合同金额约 ${amount} 亿元，${prepay ? `已收预付款约 ${prepay}%` : '暂未披露预付款'}，交付排到约 ${quarters} 个季度后。`,
+      source: '公司公告', tag: '公告',
       cards: cards(
-        `${FLAVOR[quality]}。翻公告：合同金额约 ${amount} 亿元，约为上年营收的 ${ratio}%；${prepay ? `预付款比例约 ${prepay}%，` : '暂未披露预付款，'}交付周期排到 ${randInt(rng, 2, 8)} 个季度后。`,
-        quality === 'strong'
-          ? '同行最近没有跟着宣布同量级订单，说明这不像是行业集体涨价，更像是公司自己吃到了一口。'
-          : quality === 'normal'
-            ? '同行的订单也在温和恢复，行业景气不差，但这份合同并非独家惊喜。'
-            : '对比同行，大家拿的都是“意向合作”或“框架协议”，真正落进利润表的金额通常要打折。',
+        `${FLAVOR[quality]}。合同约 ${amount} 亿元，相当于上年营收的 ${ratio}%；${prepay ? '预付款已到账，' : '预付款未披露，'}交付需要 ${quarters} 个季度。重点看客户验收与回款。`,
+        quality === 'strong' ? '同行近期没有同量级订单；若合同按期执行，收入增量主要落在本公司。'
+          : quality === 'normal' ? '同行也在恢复接单，行业景气尚可；这份合同有分量，但不是独一份。'
+            : '同行签的大多是意向单或框架协议，真正进利润表的金额通常要打折。',
         companyHeat(quality, tone, rng),
       ),
     }
@@ -195,51 +172,36 @@ function buildCompanyStory(rng: () => number, stock: StockDef): CompanyStory {
   if (scenario === 'earnings') {
     const growth = quality === 'strong' ? randInt(rng, 65, 130) : quality === 'normal' ? randInt(rng, 22, 55) : randInt(rng, 8, 20)
     return {
-      scenario,
-      headline: `「${stock.name}」半年报预喜：净利同比预增 ${growth}%`,
-      summary: `业绩预告显示，预计净利润同比增长 ${growth}%。${quality === 'fluff' ? '不过利润里有不少“非经常性”的帮忙。' : '公司称主要来自主营业务。'}`,
-      source: '业绩预告',
-      tag: '公告',
-      tone,
-      impactsBps: impacts,
+      scenario, tone, impactsBps: impacts,
+      headline: `「${stock.name}」业绩预增 ${growth}%`,
+      summary: `预计净利润同比增长 ${growth}%。${quality === 'fluff' ? '利润中有相当部分来自非经常性损益。' : '公司称增长主要来自主营业务。'}`,
+      source: '业绩预告', tag: '公告',
       cards: cards(
-        quality === 'strong'
-          ? `拆开看，增长主要来自销量和毛利同步改善，非经常性损益占比很低。这叫赚得比较像正经生意。`
-          : quality === 'normal'
-            ? '增长主要来自主业，但去年同期基数偏低，含金量算中上，不用把油门踩到底。'
-            : '拆开看，相当一部分利润来自出售资产或政府补助。数字是真的，可持续性就不好说了。',
-        quality === 'strong'
-          ? '同行业公司也报喜，但这家增速明显领先，毛利率还比去年高。'
-          : quality === 'normal'
-            ? '同行增速大多在中个位数，这家算跑在前面，但还谈不上断层。'
-            : '同行里也有靠非经常性损益扮靓报表的，看到这种“一次性惊喜”要多留个心眼。',
+        quality === 'strong' ? `营收与毛利率同步改善，非经常性损益占比低；${offering}的销量和价格都有贡献。`
+          : quality === 'normal' ? `主业有增长，但去年同期基数偏低；${offering}订单延续到下一季度仍有待确认。`
+            : `利润里有出售资产或补助的影子；${offering}主业增速并不高，持续性要打折。`,
+        quality === 'strong' ? '同业也报喜，但这家增速明显更高，毛利率也同比改善。'
+          : quality === 'normal' ? '同业增速大多在中个位数，这家跑在前面，但还谈不上断层。'
+            : '同业也有靠一次性收益扮靓报表的；看到预增先看扣非净利润。',
         companyHeat(quality, tone, rng),
       ),
     }
   }
 
   if (scenario === 'priceHike') {
-    const product = pickOne(rng, PRODUCTS)
     const pct = quality === 'strong' ? randInt(rng, 8, 18) : quality === 'normal' ? randInt(rng, 4, 9) : randInt(rng, 2, 5)
     return {
-      scenario,
-      headline: `「${stock.name}」主力产品出厂价拟上调 ${pct}%`,
-      summary: '公司向渠道发了调价通知。涨价能不能真正增厚利润，要看销量会不会被价格吓跑。',
-      source: '公司公告',
-      tag: '公告',
-      tone,
-      impactsBps: impacts,
+      scenario, tone, impactsBps: impacts,
+      headline: `「${stock.name}」${offering}出厂价拟上调 ${pct}%`,
+      summary: `公司向渠道发出调价通知，${offering}报价拟提高 ${pct}%。能否落地要看销量和经销商接受度。`,
+      source: '公司公告', tag: '公告',
       cards: cards(
-        quality === 'strong'
-          ? `调价函是真的。主力${product}新价格已被多数核心经销商接受，渠道库存也偏低，历史上这种组合对毛利更友好。`
-          : quality === 'normal'
-            ? `调价函是真的，但只有部分${product}经销商接受新价格，其余仍在观望。方向不错，力度别想太满。`
-            : `涨价函只针对少部分${product}，仍处于“协商阶段”，未必落地；标题里的“上调”更像个愿望。`,
-        quality === 'strong'
-          ? '同行目前没有同步大幅提价，说明主导权在这家公司手里。'
-          : quality === 'normal'
-            ? '同行有的在提价，有的在促销，行业价盘稳中带乱，不能简单类比。'
-            : '竞争对手没有动作，反而在渠道里悄悄做促销，涨价可能只是纸面威风。',
+        quality === 'strong' ? `调价函属实。核心经销商已经接受新价格，渠道库存偏低；${offering}历史上提价后销量只小幅回落。`
+          : quality === 'normal' ? `只有部分经销商接受 ${offering} 的新报价，其余仍在观望；方向对，执行程度还要观察。`
+            : `所谓涨价只针对少量 ${offering}，仍处协商阶段；公告里的“拟上调”不等于已经成交。`,
+        quality === 'strong' ? '同行没有同步大提价，说明这家公司掌握更多定价权。'
+          : quality === 'normal' ? '同行有的提价、有的促销，行业价盘不稳，不能直接类比。'
+            : '竞争对手没有动作，反而在渠道促销；涨价可能只停留在纸面。',
         companyHeat(quality, tone, rng),
       ),
     }
@@ -248,20 +210,16 @@ function buildCompanyStory(rng: () => number, stock: StockDef): CompanyStory {
   if (scenario === 'buyback') {
     const amount = randInt(rng, 2, 9)
     return {
-      scenario,
-      headline: `「${stock.name}」抛出不超 ${amount} 亿元回购方案`,
-      summary: '公司拟使用自有资金回购股份，期限 12 个月。回购用途和实际执行力度，比公告标题更重要。',
-      source: '公司公告',
-      tag: '公告',
-      tone,
-      impactsBps: impacts,
+      scenario, tone, impactsBps: impacts,
+      headline: `「${stock.name}」拟用不超 ${amount} 亿元回购`,
+      summary: `公司拟使用自有资金回购股份，期限 12 个月。回购是否用于注销、实际执行多少，比公告本身重要。`,
+      source: '公司公告', tag: '公告',
       cards: cards(
-        quality === 'strong'
-          ? '回购金额约占流通市值的 3% 以上，且用于注销；资金来源为自有资金，不像纯打气。'
-          : quality === 'normal'
-            ? '回购金额不算小，但用途是员工持股，后续可能卖掉；托底信号有，力度中等。'
-            : '下限只有“一小口”，期限 12 个月、用途还是员工持股；形式大于当下的买盘。',
-        '同行今年也忙着回购，投资者已经有点审美疲劳。关键要看是否注销、是否真的掏钱。',
+        quality === 'strong' ? `回购金额约占流通市值 3% 以上，且用于注销；资金来源为自有资金。`
+          : quality === 'normal' ? '回购金额不算小，但用途是员工持股，后续可能有减持。托底信号一般。'
+            : '下限只有“一小口”，期限 12 个月且用于员工持股，象征意义大于买盘。',
+        quality === 'strong' ? '同行今年也回购，但这家注销比例更高，实际减少的股本更多。'
+          : '同行回购频率不低，市场已见怪不怪；关键看是否注销、是否真的掏钱。',
         companyHeat(quality, tone, rng),
       ),
     }
@@ -271,155 +229,113 @@ function buildCompanyStory(rng: () => number, stock: StockDef): CompanyStory {
     const doc = pickOne(rng, ['监管工作函', '关注函', '问询函'])
     const matter = pickOne(rng, ['信披完整性', '业绩预告差异', '关联交易', '股价异动'])
     return {
-      scenario,
-      headline: `「${stock.name}」收到${doc}：请说明${matter}`,
-      summary: '公司需就有关事项作出书面说明。收到函件不等于被处罚，但短期不确定性增加了。',
-      source: '交易所公开信息',
-      tag: '公告',
-      tone,
-      impactsBps: impacts,
+      scenario, tone, impactsBps: impacts,
+      headline: `「${stock.name}」收${doc}：说明${matter}`,
+      summary: '公司需就有关事项作出书面说明。收到函件不等于被处罚，但短期不确定性增加。',
+      source: '交易所公开信息', tag: '公告',
       cards: cards(
-        quality === 'strong'
-          ? `函件点名要求核查${matter}，并追问是否存在应披露未披露事项。先别把它当普通例行公事。`
-          : quality === 'normal'
-            ? `属于监管问询，公司已作部分回复。${matter}的问题不算小，但也远没到“天塌了”。`
-            : `是例行问询，以往同类公司也常收；没有新的实质性指控，更多是短期扰动。`,
-        '同行里也偶尔收函，市场通常看回函态度和后续是否落地处罚，而不是只看公告标题。',
+        quality === 'strong' ? `函件点名要求核查${matter}，并追问是否存在应披露未披露事项；公司尚未完整回复。`
+          : quality === 'normal' ? `属于监管问询，公司已作部分回复；${matter}的问题不小，但尚未有处罚决定。`
+            : '属于例行问询，以往同类公司也常收到；目前没有新的实质性指控，更多是短期扰动。',
+        '同行也偶尔收函。市场通常看回函态度、是否会计差错更正或后续处罚。',
         companyHeat(quality, tone, rng),
       ),
     }
   }
 
   if (scenario === 'cost') {
-    const costItem = pickOne(rng, COST_ITEMS)
     const pct = quality === 'strong' ? randInt(rng, 12, 25) : quality === 'normal' ? randInt(rng, 5, 11) : randInt(rng, 2, 4)
     return {
-      scenario,
-      headline: `「${stock.name}」上游${costItem}涨价，毛利或承压`,
-      summary: `调研纪要显示，${costItem}价格环比上行。公司称能否顺利向下游转嫁，还要观察。`,
-      source: '机构调研纪要',
-      tag: '解读',
-      tone,
-      impactsBps: impacts,
+      scenario, tone, impactsBps: impacts,
+      headline: `「${stock.name}」${input}涨价，毛利承压`,
+      summary: `调研纪要称 ${input} 价格环比上涨约 ${pct}%。公司能否向下游转嫁，要看合同与议价能力。`,
+      source: '机构调研纪要', tag: '解读',
       cards: cards(
-        quality === 'strong'
-          ? `${costItem}涨幅约 ${pct}%，而公司对下游几乎没有提价能力；用上一季度销量粗算，毛利率会被明显挤一截。`
-          : quality === 'normal'
-            ? `${costItem}价格涨了约 ${pct}%，但公司有部分长协锁价，影响会被摊薄，真正压力大概在下一个季度。`
-            : `${costItem}只是小幅上涨 ${pct}%，且公司主要靠长协采购，短期利润表几乎感觉不到。`,
-        '同行也在承受同样的成本压力，但龙头的议价能力更强；如果这家转嫁不出去，份额可能反而被抢。',
+        quality === 'strong' ? `${input}涨约 ${pct}%，公司却缺少提价空间；按上季销量粗算，毛利率会被明显挤压。`
+          : quality === 'normal' ? `${input}涨约 ${pct}%，公司有部分长协锁价，影响会被摊薄，压力可能出现在下一季度。`
+            : `${input}仅涨 ${pct}%，且公司主要靠长协采购，短期利润表几乎不受影响。`,
+        '同行同样面对成本压力。议价能力强、长协比例高的公司更能守住毛利。',
         companyHeat(quality, tone, rng),
       ),
     }
   }
 
-  // earningsMiss
   const drop = quality === 'strong' ? randInt(rng, 35, 75) : quality === 'normal' ? randInt(rng, 10, 30) : randInt(rng, 3, 9)
   return {
-    scenario: 'earningsMiss',
-    headline: `「${stock.name}」业绩预告“变脸”：净利预降 ${drop}%`,
-    summary: `公司预计净利润同比下降 ${drop}%。是主业真的变差，还是一次性的数字游戏，要看拆开后的细节。`,
-    source: '业绩预告',
-    tag: '公告',
-    tone,
-    impactsBps: impacts,
+    scenario: 'earningsMiss', tone, impactsBps: impacts,
+    headline: `「${stock.name}」净利预降 ${drop}%`,
+    summary: `业绩预告称净利润同比下降 ${drop}%。要看主营恶化还是一次性因素，${offering} 的订单与毛利率是线索。`,
+    source: '业绩预告', tag: '公告',
     cards: cards(
-      quality === 'strong'
-        ? '主业销量和毛利率一起下滑，费用还在涨，不是一次性因素。这个降幅比市场原本担心的还差。'
-        : quality === 'normal'
-          ? '受需求偏弱和费用增加影响，经营确实在走弱，但幅度大致在可消化范围内。'
-          : '下滑主要因为去年同期基数太高，而且公司上季度已提前提示过。利空大多在预期里。',
-      quality === 'strong'
-        ? '同行也普遍承压，但这家降幅更大，说明问题不只是行业景气。'
-        : quality === 'normal'
-          ? '同行增速也慢了下来，整个行业都不轻松，但这家并未掉队太多。'
-          : '同行同样面对高基数，市场早有心理准备；这份预告不算新的惊吓。',
+      quality === 'strong' ? '主业销量与毛利率一起下滑，费用还在上升；这不是一次性因素，降幅也高于原先预期。'
+        : quality === 'normal' ? '需求偏弱叠加费用增加，经营确实在走弱，但幅度大致还在可消化范围内。'
+          : '下滑主要因为去年基数偏高，且上季度已提前提示；利空大多已在预期里。',
+      quality === 'strong' ? '同行普遍承压，但这家的降幅更大，问题不只是行业景气。'
+        : quality === 'normal' ? '同行增速也慢了下来，整个行业都不轻松，但这家并未掉队太多。'
+          : '同行同样面对高基数，市场早有准备；这份预告不算新的惊吓。',
       companyHeat(quality, tone, rng),
     ),
   }
 }
 
-function buildSectorStory(
-  rng: () => number,
-  sector: string,
-): { headline: string; summary: string; source: string; tag: NewsItem['tag']; tone: NewsItem['tone']; impactsBps: number[]; cards: NewsItem['cards'] } {
+function buildSectorStory(rng: () => number, sector: Sector): Story {
   const good = rng() < 0.56
-  const quality = good ? qualityFromRoll(rng()) : negativeQualityFromRoll(rng())
-  if (good) {
-    const impacts = quality === 'strong' ? [230, 50] : quality === 'normal' ? [130, 20] : [70, -30]
-    return {
-      headline: pickOne(rng, [
-        `「${sector}」板块迎来一揽子暖风：设备更新、补贴与融资支持`,
-        `「${sector}」排产环比回暖，渠道补库意愿提高`,
-        `多部门开会点名「${sector}」，要求加快重点项目落地`,
-      ]),
-      summary: `多条行业消息都指向「${sector}」需求或政策环境改善。不过板块性利好摊到每家公司头上，常常会变薄。`,
-      source: '行业快讯',
-      tag: '行业',
-      tone: quality === 'fluff' ? 'mixed' : 'good',
-      impactsBps: impacts,
-      cards: cards(
-        quality === 'strong'
-          ? '翻原文：这次不是“研究研究”，文件附了明确的订单/补贴额度与执行时间表，最先受益的是板块里有产能的几家公司。'
-          : quality === 'normal'
-            ? '方向明确、口径积极，但落地细则还要等地方版本，短线更多是情绪修复，业绩兑现慢半拍。'
-            : '是一份常态化会议通稿，没有新增资金、没有量化目标。属于“正确的废话”，别自己加戏。',
-        '看同行：板块里并非家家受益。订单和现金流好的公司更有底气，纯靠概念的往往只跟一天。',
-        '看热度：板块里已经有人提前埋伏，集体高开后容易出现“强的买不到、买到的不强”。',
-      ),
-    }
-  }
-
-  const impacts = quality === 'strong' ? [-240, -50] : quality === 'normal' ? [-130, -20] : [-70, 30]
+  const quality = qualityFromRoll(rng())
+  const tone: NewsItem['tone'] = good ? (quality === 'fluff' ? 'mixed' : 'good') : (quality === 'fluff' ? 'mixed' : 'bad')
+  const impacts = good
+    ? quality === 'strong' ? [220, 55] : quality === 'normal' ? [120, 22] : [55, -20]
+    : quality === 'strong' ? [-220, -50] : quality === 'normal' ? [-120, -22] : [-55, 25]
+  const headline = pickOne(rng, SECTOR_THEMES[sector][good ? 'good' : 'bad'])
   return {
-    headline: pickOne(rng, [
-      `「${sector}」价格战升温，市场担心利润率再下一台阶`,
-      `「${sector}」上游原材料与人工成本同步抬头`,
-      `「${sector}」新增产能集中投放，供需格局或转松`,
-    ]),
-    summary: `几条行业信息都在说「${sector}」的日子没那么好过了。但行业坏消息不等于每家公司的财报都会一样难看。`,
-    source: '行业快讯',
-    tag: '行业',
-    tone: quality === 'fluff' ? 'mixed' : 'bad',
-    impactsBps: impacts,
+    headline: `「${sector}」板块：${headline}`,
+    summary: good
+      ? `多条行业信息指向「${sector}」需求或政策环境改善；板块内每家公司受益程度不同。`
+      : `多条行业信息显示「${sector}」需求或成本端承压；板块内公司受到的影响并不相同。`,
+    source: '行业快讯', tag: '行业', tone, impactsBps: impacts,
     cards: cards(
-      quality === 'strong'
-        ? '翻原文：多家头部公司同时下调报价，新增产能还在投放，行业利润率可能遇到实打实的挤压，不是嘴上喊喊。'
-        : quality === 'normal'
-          ? '成本端有压力，价格端还没稳，行业利润会抖一抖，但龙头有长协和规模优势，不至于伤筋动骨。'
-          : '是自媒体把个别经销商的促销说成了“全行业崩盘”。翻完原始数据，行业均价只波动了一点点。',
-      '看同行：关注成本能转嫁给谁。议价能力弱的公司先挨打，有品牌或技术壁垒的相对抗揍。',
-      '看热度：板块绿了一下，讨论区立刻分成“抄底派”和“快跑派”，分歧很大意味着波动也不会小。',
+      good
+        ? quality === 'strong' ? '文件附有较明确的执行时间表与资金安排，板块内有产能、有渠道的公司最先受益。'
+          : quality === 'normal' ? '方向明确、口径积极，但落地细则还要等地方版本；短期偏情绪，业绩兑现慢。'
+            : '内容属于常态化会议通稿，没有新增资金或量化目标，不宜放大解读。'
+        : quality === 'strong' ? '多家头部公司同步下调报价，新增产能仍在投放；行业利润率可能被实质压缩。'
+          : quality === 'normal' ? '成本或需求端有压力，但龙头有长协和规模优势；影响会分层。'
+            : '只是个别经销商的促销被放大为全行业利空；翻看行业均价，变动很小。',
+      '同行分化：订单、现金和议价能力更强的公司相对抗压；纯概念公司通常只跟一天。',
+      '板块内已经有人提前布局；若集体高开，容易出现“强的买不到、买到的不强”。',
     ),
   }
 }
 
-function buildRumorStory(rng: () => number, stock: StockDef): { headline: string; summary: string; source: string; tag: NewsItem['tag']; tone: NewsItem['tone']; impactsBps: number[]; cards: NewsItem['cards']; truth: boolean } {
+function buildRumorStory(rng: () => number, stock: StockDef): Story & { truth: boolean } {
   const subject = pickOne(rng, RUMOR_SUBJECTS)
   const truth = rng() < 0.42
-  const heat = pickOne(rng, [
-    '几个百人聊天群都在转同一张截图，源头却找不到。越传越像真的，越像真的越要多问一句：谁先买的？',
-    '消息传得飞快，讨论区已经有人画好了“三连板”路线图。热度很高，但成交量还没明显放大。',
-    '小道消息的帖子很快就沉了，热度一般，市场似乎并没有当真。',
-  ])
   return {
-    headline: `路边社：「${stock.name}」${subject}？`,
-    summary: '多个聊天群流传这一说法。公司暂未回应，公告里也还没有。传闻的可信度，需要你自己掂量。',
-    source: '市场传闻 · 未获证实',
-    tag: '传闻',
-    tone: 'mixed',
-    impactsBps: truth ? [100, 20] : [80, -130],
+    headline: `未证实：「${stock.name}」${subject}？`,
+    summary: '多个聊天群在转同一张截图。公司暂未回应，交易所公告也无相关披露。可信度需自行判断。',
+    source: '市场传闻 · 未证实', tag: '传闻', tone: 'mixed',
+    impactsBps: truth ? [100, 18] : [80, -125],
     cards: cards(
-      truth
-        ? '翻公告暂时没有直接确认，但公司最近的招聘岗位、工商变更和供应商互动，都像是“有点影子”。不能当实锤，但也不是纯空气。'
-        : '翻遍公告与互动平台：没有任何正式披露，连模糊暗示都没有。公司账面节奏也没变化，更像群聊文学。',
-      truth
-        ? '同行没有类似动作。公司现金不算特别充裕，如果真有大动作，大概率要融资或分期付款。'
-        : '同行没有类似动作，公司账面现金也没有明显变化。越离谱的故事，越需要一份正式公告来兜底。',
-      heat,
+      truth ? '公告暂未确认，但近期的招聘岗位、工商信息和供应商互动有对应动作。不是实锤，也不是纯属编造。'
+        : '翻遍公告与互动平台没有正式披露，业务节奏也未变化；当前证据更像群聊传言。',
+      truth ? '同行没有类似动作。公司现金不算充裕，如果真有大动作，可能需要融资或分期付款。'
+        : '同行没有类似动作，公司账面现金也没有变化；等待正式公告。',
+      '热度高，但成交并未同步放大；消息源头不清楚。',
     ),
     truth,
   }
+}
+
+function shuffled<T>(rng: () => number, items: T[]): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+function storyTime(index: number): string {
+  return `08:${String(6 + index * 4).padStart(2, '0')}`
 }
 
 export interface MorningResult {
@@ -433,81 +349,49 @@ export function generateMorning(seed: number, dayIndex: number): MorningResult {
   const newEvents: ActiveEvent[] = []
   const dayToken = `${seed.toString(36)}-${dayIndex}`
 
-  const primaryStock = pickOne(rng, STOCK_DEFS)
-  const primary = buildCompanyStory(rng, primaryStock)
-  const primaryId = `n-${dayToken}-1`
-  const primaryEventId = `e-${dayToken}-1`
-  news.push({
-    id: primaryId,
-    tag: primary.tag,
-    time: `08:${randInt(rng, 5, 45).toString().padStart(2, '0')}`,
-    headline: primary.headline,
-    summary: primary.summary,
-    source: primary.source,
-    stockIds: [primaryStock.id],
-    tone: primary.tone,
-    eventId: primaryEventId,
-    cards: primary.cards,
-  })
-  newEvents.push({ id: primaryEventId, newsId: primaryId, stockIds: [primaryStock.id], impactsBps: primary.impactsBps, ageDays: 0 })
-
-  const sectorChoices = SECTORS.filter((item) => item !== primaryStock.sector)
-  const sector = pickOne(rng, sectorChoices.length > 0 ? sectorChoices : SECTORS)
-  const sectorStory = buildSectorStory(rng, sector)
-  const sectorId = `n-${dayToken}-2`
-  const sectorEventId = `e-${dayToken}-2`
-  const sectorStocks = STOCK_DEFS.filter((stock) => stock.sector === sector).map((stock) => stock.id)
-  news.push({
-    id: sectorId,
-    tag: sectorStory.tag,
-    time: `08:${randInt(rng, 20, 52).toString().padStart(2, '0')}`,
-    headline: sectorStory.headline,
-    summary: sectorStory.summary,
-    source: sectorStory.source,
-    stockIds: sectorStocks,
-    tone: sectorStory.tone,
-    eventId: sectorEventId,
-    cards: sectorStory.cards,
-  })
-  newEvents.push({ id: sectorEventId, newsId: sectorId, stockIds: sectorStocks, impactsBps: sectorStory.impactsBps, ageDays: 0 })
-
-  if (rng() < 0.66) {
-    const candidates = STOCK_DEFS.filter((stock) => stock.id !== primaryStock.id)
-    const rumorStock = pickOne(rng, candidates)
-    const rumor = buildRumorStory(rng, rumorStock)
-    const rumorId = `n-${dayToken}-3`
-    const rumorEventId = `e-${dayToken}-3`
+  const pushStory = (story: Story, stockIds: string[], time: string) => {
+    const index = news.length + 1
+    const newsId = `n-${dayToken}-${index}`
+    const eventId = `e-${dayToken}-${index}`
     news.push({
-      id: rumorId,
-      tag: '传闻',
-      time: `08:${randInt(rng, 36, 56).toString().padStart(2, '0')}`,
-      headline: rumor.headline,
-      summary: rumor.summary,
-      source: rumor.source,
-      stockIds: [rumorStock.id],
-      tone: rumor.tone,
-      eventId: rumorEventId,
-      cards: rumor.cards,
+      id: newsId,
+      tag: story.tag,
+      time,
+      headline: story.headline,
+      summary: story.summary,
+      source: story.source,
+      stockIds,
+      tone: story.tone,
+      eventId,
+      cards: story.cards,
     })
-    newEvents.push({ id: rumorEventId, newsId: rumorId, stockIds: [rumorStock.id], impactsBps: rumor.impactsBps, ageDays: 0 })
-  } else if (news.length === 2) {
-    const bonusStock = pickOne(rng, STOCK_DEFS)
-    const bonus = buildCompanyStory(rng, bonusStock)
-    const bonusId = `n-${dayToken}-3`
-    const bonusEventId = `e-${dayToken}-3`
-    news.push({
-      id: bonusId,
-      tag: bonus.tag,
-      time: `08:${randInt(rng, 34, 55).toString().padStart(2, '0')}`,
-      headline: bonus.headline,
-      summary: bonus.summary,
-      source: bonus.source,
-      stockIds: [bonusStock.id],
-      tone: bonus.tone,
-      eventId: bonusEventId,
-      cards: bonus.cards,
-    })
-    newEvents.push({ id: bonusEventId, newsId: bonusId, stockIds: [bonusStock.id], impactsBps: bonus.impactsBps, ageDays: 0 })
+    newEvents.push({ id: eventId, newsId, stockIds, impactsBps: story.impactsBps, ageDays: 0 })
+  }
+
+  // Every sector gets a concrete story each morning, so all thirty companies
+  // have at least one direct event behind their opening move. The sector's
+  // impact is applied to every company in it.
+  for (const sector of shuffled(rng, SECTORS)) {
+    const sectorStocks = STOCK_DEFS.filter((stock) => stock.sector === sector).map((stock) => stock.id)
+    pushStory(buildSectorStory(rng, sector), sectorStocks, storyTime(news.length))
+  }
+
+  // Four individual company stories add stock-specific information on top of
+  // the sector tone. Any company can get one, regardless of its sector story.
+  const companyStocks = shuffled(rng, STOCK_DEFS).slice(0, 4)
+  for (const stock of companyStocks) {
+    pushStory(buildCompanyStory(rng, stock), [stock.id], storyTime(news.length))
+  }
+
+  // About half the days add an unverified rumor for a company that did not get
+  // its own story. It sometimes deliberately resolves opposite to its wording.
+  if (rng() < 0.55) {
+    const untouched = shuffled(rng, STOCK_DEFS.filter((stock) => !companyStocks.some((chosen) => chosen.id === stock.id)))
+    if (untouched.length > 0) {
+      const rumorStock = untouched[0]
+      const rumor = buildRumorStory(rng, rumorStock)
+      pushStory(rumor, [rumorStock.id], storyTime(news.length))
+    }
   }
 
   return {
@@ -527,9 +411,9 @@ export function cardKey(newsId: string, cardId: string): string {
 }
 
 export function flavorFor(content: string): string {
-  if (content.startsWith('硬菜')) return '硬菜'
-  if (content.startsWith('家常菜')) return '家常菜'
-  if (content.startsWith('气氛组')) return '气氛组'
+  for (const label of Object.values(FLAVOR)) {
+    if (content.startsWith(label)) return label
+  }
   return ''
 }
 

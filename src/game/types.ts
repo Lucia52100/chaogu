@@ -18,6 +18,10 @@ export interface StockDef {
   startFen: number
   sigma: number
   baseLots: number
+  /** The product or service this company actually sells. Used to build coherent morning news. */
+  offering: string
+  /** The company's main cost input. Used to build coherent morning news. */
+  input: string
   blurb: string
   funFact: string
   riskWarning?: boolean
@@ -184,6 +188,8 @@ export interface RunState {
   dailyCloses: Record<string, number[]>
   nextOrderSeq: number
   nextFillSeq: number
+  /** Optional morning status note from the life system. */
+  lifeNote?: string
 }
 
 export interface RunHistoryItem {
@@ -204,18 +210,57 @@ export interface RunHistoryItem {
   grade: string
 }
 
+export type LifeCategory = 'food' | 'wear' | 'home' | 'move'
+export type TraitId = 'research' | 'composure' | 'fortune'
+export type ItemShelf = 'study' | 'rest' | 'homeware' | 'green' | 'hobby'
+
+export interface LifeItemDef {
+  id: string
+  name: string
+  shelf: ItemShelf
+  priceFen: number
+  trait: TraitId
+  points: number
+  blurb: string
+  image: string
+  /** Position inside the 3D room. */
+  x: number
+  y: number
+  z: number
+  scale?: number
+  glow?: boolean
+}
+
+export interface LifeBill {
+  runId: string
+  dayIndex: number
+  rawCostFen: number
+  paidFen: number
+  fromWalletFen: number
+  fromCashFen: number
+  careAfter: Record<LifeCategory, number>
+  note: string
+}
+
 export interface LifeState {
   walletFen: number
   itemsOwned: string[]
+  /** Owned objects currently on display in the little room. */
+  placedIds: string[]
   lifetimeWithdrawnFen: number
   lifetimeSpentFen: number
   gamesPlayed: number
   bestLifeLevel: number
+  /** Today's chosen plan in each of the four corners of ordinary life. */
+  plans: Record<LifeCategory, string>
+  /** How well this corner of life is currently looked after (0–100). */
+  care: Record<LifeCategory, number>
+  lastBill?: LifeBill | null
 }
 
 export interface AccountData {
-  version: 1
-  username: string
+  version: 2
+  name: string
   createdAt: number
   life: LifeState
   run: RunState | null

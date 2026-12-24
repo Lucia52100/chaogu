@@ -1,365 +1,396 @@
-import { useState } from 'react'
-import type { AccountData } from '../game/types'
-import { LIFE_CATEGORIES, LIFE_ITEMS, QUALITIES, lifeOverview, type LifeCategory, type LifeItem, type QualityId } from '../game/life'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import {
+  DAILY_PLANS,
+  LIFE_CATEGORIES,
+  LIFE_CATEGORY_META,
+  LIFE_ITEM_BY_ID,
+  LIFE_ITEMS,
+  buyLifeItem,
+  dailyCostFen,
+  lifeOverview,
+  rawDailyCostFen,
+  setDailyPlan,
+  togglePlacedItem,
+  type LifeItem,
+  type LifeItemCategory,
+} from '../game/life'
+import type { AccountData, LifeCategory } from '../game/types'
 import { formatMoney } from '../game/universe'
-import { Icon, Modal, Toast, type IconName, type ToastMessage } from './ui'
+import { Icon } from './ui'
 
 interface LifeScreenProps {
   account: AccountData
-  onBuy: (itemId: string) => string | null
-  onGoHome: () => void
-  onContinueTrading: () => void
-  onOpenRules: () => void
+  onBack: () => void
+  onGoTrade?: () => void
+  onUpdateAccount: (account: AccountData) => void
 }
 
-type ShopFilter = 'all' | LifeCategory
+type LifeTab = 'room' | 'shop' | 'plans'
 
-const QUALITY_ICON: Record<QualityId, IconName> = {
-  warm: 'sun',
-  taste: 'star',
-  fun: 'sparkles',
-  rest: 'leaf',
-  companion: 'heart',
+const TRAIT_DISPLAY: Record<string, string> = {
+  research: '研究力',
+  composure: '定力',
+  fortune: '兴致',
 }
 
-const QUALITY_EMOJI: Record<QualityId, string> = {
-  warm: '☕',
-  taste: '🌿',
-  fun: '🎮',
-  rest: '🛋️',
-  companion: '🐾',
+const ITEM_CHIP: Record<string, string> = {
+  research: '研究',
+  composure: '舒心',
+  fortune: '兴致',
 }
 
-const QUALITY_NAME: Record<QualityId, string> = Object.fromEntries(QUALITIES.map((quality) => [quality.id, quality.name])) as Record<QualityId, string>
+function roomStyle(item: LifeItem): CSSProperties {
+  const left = Math.max(9, Math.min(91, 50 + item.x * 0.28))
+  const top = Math.max(14, Math.min(78, 44 + item.z * 0.32 - item.y * 0.25))
+  const width = Math.max(10, Math.min(24, 13 + (item.scale ?? 1) * 5 + (item.z + 90) * 0.012))
+  return {
+    left: `${left}%`,
+    top: `${top}%`,
+    width: `${width}%`,
+    zIndex: 8 + Math.round((item.z + 100) / 5),
+  }
+}
 
-export function LifeScreen({ account, onBuy, onGoHome, onContinueTrading, onOpenRules }: LifeScreenProps) {
-  const [filter, setFilter] = useState<ShopFilter>('all')
-  const [hideOwned, setHideOwned] = useState(false)
-  const [pendingItem, setPendingItem] = useState<LifeItem | null>(null)
-  const [celebrating, setCelebrating] = useState<LifeItem | null>(null)
-  const [toast, setToast] = useState<ToastMessage | null>(null)
-  const life = account.life
-  const overview = lifeOverview(life)
-  const ownedItems = LIFE_ITEMS.filter((item) => life.itemsOwned.includes(item.id))
-  const visibleItems = LIFE_ITEMS.filter((item) => {
-    if (filter !== 'all' && item.category !== filter) return false
-    if (hideOwned && life.itemsOwned.includes(item.id)) return false
-    return true
-  })
-  const remainingItems = LIFE_ITEMS.length - life.itemsOwned.length
-  const cheapestUnlocked = LIFE_ITEMS.filter((item) => !life.itemsOwned.includes(item.id)).sort((a, b) => a.priceFen - b.priceFen)[0]
+export function LifeScreen({ account, onBack, onGoTrade, onUpdateAccount }: LifeScreenProps) {
+  const { life } = account
+  const overview = useMemo(() => lifeOverview(life), [life])
+  const [tab, setTab] = useState<LifeTab>('room')
+  const [shelf, setShelf] = useState<LifeItemCategory>('study')
+  const [notice, setNotice] = useState('')
+  const [flash, setFlash] = useState<{ item: LifeItem; action: string } | null>(null)
 
-  const confirmBuy = () => {
-    if (!pendingItem) return
-    const error = onBuy(pendingItem.id)
-    if (error) {
-      setPendingItem(null)
-      setToast({ id: Date.now(), kind: 'error', text: error })
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 2400)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  useEffect(() => {
+    if (!flash) return
+    const timer = window.setTimeout(() => setFlash(null), 1500)
+    return () => window.clearTimeout(timer)
+  }, [flash])
+
+  const placed = LIFE_ITEMS.filter((item) => life.placedIds.includes(item.id))
+  const owned = LIFE_ITEMS.filter((item) => life.itemsOwned.includes(item.id))
+  const shelfItems = LIFE_ITEMS.filter((item) => item.category === shelf)
+  const dailyCost = dailyCostFen(life)
+  const rawCost = rawDailyCostFen(life)
+  const discountPct = overview.bonuses.costDiscountPct
+  const traitById = new Map(overview.traits.map((trait) => [trait.id, trait]))
+
+  const chooseShelf = (next: LifeItemCategory) => setShelf(next)
+
+  const purchase = (item: LifeItem) => {
+    const result = buyLifeItem(life, item.id)
+    if (!result.ok) {
+      setNotice(result.error ?? '暂时买不了。')
       return
     }
-    const bought = pendingItem
-    setPendingItem(null)
-    setCelebrating(bought)
+    onUpdateAccount({ ...account, life: result.life, lastSavedAt: Date.now() })
+    setFlash({ item, action: '已添置' })
+    setNotice(`${item.name} 已放进房间。`)
+  }
+
+  const togglePlaced = (item: LifeItem) => {
+    const wasPlaced = life.placedIds.includes(item.id)
+    const nextLife = togglePlacedItem(life, item.id)
+    onUpdateAccount({ ...account, life: nextLife, lastSavedAt: Date.now() })
+    if (!wasPlaced) setFlash({ item, action: '已摆上' })
+  }
+
+  const choosePlan = (category: LifeCategory, planId: string) => {
+    const nextLife = setDailyPlan(life, category, planId)
+    onUpdateAccount({ ...account, life: nextLife, lastSavedAt: Date.now() })
   }
 
   return (
-    <div className="page-stack life-page">
-      <section className="life-hero">
-        <div className="life-hero-copy">
-          <div className="eyebrow">
-            <span className="eyebrow-line" />
-            YOUR LITTLE LIFE
+    <main className="v3-life">
+      <header className="v3-life-top">
+        <button type="button" className="v3-life-back" onClick={onBack}>
+          <Icon name="chevronLeft" size={17} /> 主页
+        </button>
+        <div className="v3-life-title">
+          <span>小屋</span>
+          <strong>{overview.overallName}</strong>
+        </div>
+        <div className="v3-life-wallet">
+          <span>生活钱包</span>
+          <strong>{formatMoney(life.walletFen)}</strong>
+        </div>
+        {onGoTrade && (
+          <button type="button" className="v3-life-trade-btn" onClick={onGoTrade}>
+            盘面 <Icon name="arrowRight" size={15} />
+          </button>
+        )}
+      </header>
+
+      <section className="v3-life-hero">
+        <div className="v3-room-shell">
+          <div className="v3-room-caption">
+            <div>
+              <span className="v3-life-eyebrow">房间 · {placed.length} 件陈设</span>
+              <strong>{overview.overallName}</strong>
+            </div>
+            <div className="v3-room-score">
+              <span>{overview.totalScore}</span>
+              <small>温馨值</small>
+            </div>
           </div>
-          <h1>
-            日子，是<span className="ink-accent">拿来过</span>的。
-          </h1>
-          <p>
-            在行情里认真做决定，在生活里认真花时间。这里没有收益率比较，只有一杯热茶、一束太阳花，和一个越来越像你的小房间。
-          </p>
-          <div className="life-hero-actions">
-            <button type="button" className="btn btn-primary" onClick={onGoHome}>
-              <Icon name="home" size={16} /> 回主页
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={onContinueTrading}>
-              <Icon name="chart" size={16} /> {account.run ? '回到行情' : '去开一局'}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={onOpenRules}>
-              收手规则 <Icon name="arrowRight" size={14} />
-            </button>
+
+          <div className={`v3-room ${placed.length === 0 ? 'is-empty' : ''}`}>
+            <div className="v3-room-ceiling" aria-hidden="true" />
+            <div className="v3-room-wall" aria-hidden="true">
+              <div className="v3-window">
+                <i className="v3-window-sun" />
+                <i className="v3-window-roof" />
+                <i className="v3-window-hill hill-a" />
+                <i className="v3-window-hill hill-b" />
+                <span className="v3-window-frame-v" />
+                <span className="v3-window-frame-h" />
+              </div>
+              <div className="v3-wall-line" />
+              <div className="v3-wall-plug" />
+            </div>
+            <div className="v3-room-floor" aria-hidden="true" />
+            <div className="v3-room-light" aria-hidden="true" />
+
+            {placed.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`v3-room-item ${item.glow ? 'is-glowing' : ''}`}
+                style={roomStyle(item)}
+                onClick={() => setTab('room')}
+                aria-label={`${item.name}，已摆放`}
+              >
+                <img src={item.image} alt="" draggable={false} />
+                <span className="v3-item-tag">{item.name}</span>
+              </button>
+            ))}
+
+            {placed.length === 0 && (
+              <div className="v3-room-empty">
+                <span>房间还是空的。</span>
+                <button type="button" className="v3-room-pick-btn" onClick={() => setTab('shop')}>
+                  去挑一件 <Icon name="arrowRight" size={15} />
+                </button>
+              </div>
+            )}
+
+            <div className="v3-room-floor-note" aria-hidden="true">
+              <span>小小的住处</span>
+              <span>点击下方清单可调整陈设</span>
+            </div>
           </div>
         </div>
-        <div className="life-wallet-card">
-          <div className="life-wallet-head">
-            <div>
-              <div className="section-kicker">LIFE WALLET</div>
-              <span>生活钱包</span>
+
+        <aside className="v3-life-side">
+          <div className="v3-life-levelbar">
+            <div className="v3-life-level-row">
+              <span>升级进度</span>
+              <strong>{overview.totalScore} <small>分</small></strong>
             </div>
-            <span className="life-wallet-leaf">
-              <Icon name="wallet" size={22} />
+            <div className="v3-life-progress" aria-label={`升级进度 ${overview.overallProgressPct}%`}>
+              <i style={{ width: `${overview.overallProgressPct}%` }} />
+            </div>
+            <span className="v3-life-next">
+              {overview.nextOverallThreshold === null ? '已经住得很舒服了' : `下一档还差 ${Math.max(0, overview.nextOverallThreshold - overview.totalScore)} 分`}
             </span>
           </div>
-          <strong className="life-wallet-big">{formatMoney(life.walletFen)}</strong>
-          <p>只来自已实现盈利；买下的小日子永久属于你。</p>
-          <div className="life-wallet-ledger">
-            <div>
-              <span>累计收手</span>
-              <strong>{formatMoney(life.lifetimeWithdrawnFen)}</strong>
-            </div>
-            <div>
-              <span>累计添置</span>
-              <strong>{formatMoney(life.lifetimeSpentFen)}</strong>
-            </div>
-            <div>
-              <span>小日子等级</span>
-              <strong>Lv.{overview.overallLevel} · {overview.overallName}</strong>
-            </div>
-          </div>
-          <div className="life-wallet-foot">
-            <span>已拥有 {overview.ownedCount} / {overview.itemsTotal} 件</span>
-            <span>玩过 {life.gamesPlayed} 局</span>
-          </div>
-        </div>
-      </section>
 
-      <section className="life-level-panel panel">
-        <div className="life-level-head">
-          <div>
-            <div className="section-kicker">FIVE LITTLE DIMENSIONS</div>
-            <h2>你的生活侧写</h2>
-          </div>
-          <p>{overview.overallBlurb}</p>
-        </div>
-        <div className="quality-cards">
-          {overview.qualities.map((quality) => (
-            <div className="quality-card panel" key={quality.id}>
-              <div className="quality-card-top">
-                <span className="quality-emoji">{QUALITY_EMOJI[quality.id]}</span>
-                <div>
-                  <strong>{quality.name}</strong>
-                  <span>{quality.levelName} · Lv.{quality.level}</span>
+          <div className="v3-trait-cards">
+            {overview.traits.map((trait) => (
+              <div key={trait.id} className={`v3-trait-card trait-${trait.id}`}>
+                <div className="v3-trait-head">
+                  <span>{TRAIT_DISPLAY[trait.id] ?? trait.name}</span>
+                  <small>{trait.levelName}</small>
                 </div>
-                <b>{quality.score}</b>
+                <strong>{trait.score}</strong>
+                <div className="v3-trait-bar"><i style={{ width: `${trait.progressPct}%` }} /></div>
               </div>
-              <p>{quality.blurb}</p>
-              <div className="quality-card-progress">
-                <span style={{ width: `${quality.progressPct}%` }} />
-              </div>
-              <small>{quality.nextThreshold === null ? '已经满满当当' : `再添一点，下一级需要 ${quality.nextThreshold} 点`}</small>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+
+          <div className="v3-life-bonus">
+            <span><Icon name="sparkles" size={14} /> 次日研究点 +{overview.bonuses.researchPoints}</span>
+            <span><Icon name="wallet" size={14} /> 日常开销 -{overview.bonuses.costDiscountPct}%</span>
+            <span><Icon name="check" size={14} /> 已拥有 {overview.ownedCount}/{overview.itemsTotal}</span>
+          </div>
+          <p className="v3-life-note">
+            每局收手后，净盈利的一部分会进入生活钱包。日常计划每天从钱包扣除，不够时再从交易现金补。
+          </p>
+        </aside>
       </section>
 
-      <section className="shop-section">
-        <div className="shop-head">
-          <div>
-            <div className="section-kicker">THE LITTLE SHOP</div>
-            <h2>生活小铺</h2>
-            <p>每件小东西只买一次，不折旧、不过期。挑你在意的，不必把清单买空。</p>
+      <nav className="v3-life-tabs" aria-label="小屋导航">
+        <button type="button" className={tab === 'room' ? 'is-active' : ''} onClick={() => setTab('room')}>
+          <span>01</span> 陈设
+        </button>
+        <button type="button" className={tab === 'shop' ? 'is-active' : ''} onClick={() => setTab('shop')}>
+          <span>02</span> 小铺
+          <em>{LIFE_ITEMS.length - life.itemsOwned.length}</em>
+        </button>
+        <button type="button" className={tab === 'plans' ? 'is-active' : ''} onClick={() => setTab('plans')}>
+          <span>03</span> 吃穿住行
+        </button>
+      </nav>
+
+      {tab === 'room' && (
+        <section className="v3-life-section v3-owned-panel">
+          <div className="v3-life-section-head">
+            <span className="v3-life-eyebrow">陈设清单</span>
+            <span className="v3-life-count">已摆 {placed.length} / 已买 {owned.length}</span>
           </div>
-          <div className="shop-head-stats">
-            <span><b>{remainingItems}</b> 件还没带回家</span>
-            <span><b>{formatMoney(life.walletFen)}</b> 现在可用</span>
-          </div>
-        </div>
-        <div className="shop-toolbar">
-          <div className="filter-chips" role="group" aria-label="按生活维度筛选">
-            <button type="button" className={`chip ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
-              全部 <small>{LIFE_ITEMS.length}</small>
-            </button>
-            {LIFE_CATEGORIES.map((category) => (
-              <button type="button" key={category.id} className={`chip ${filter === category.id ? 'active' : ''}`} onClick={() => setFilter(category.id)}>
-                {category.icon} {category.name} <small>{LIFE_ITEMS.filter((item) => item.category === category.id).length}</small>
+          {owned.length === 0 ? (
+            <div className="v3-owned-empty">
+              <span>还没添置物件。</span>
+              <button type="button" className="v3-life-outline-btn" onClick={() => setTab('shop')}>
+                逛小铺 <Icon name="arrowRight" size={15} />
+              </button>
+            </div>
+          ) : (
+            <div className="v3-owned-grid">
+              {owned.map((item) => {
+                const isPlaced = life.placedIds.includes(item.id)
+                return (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={`v3-owned-chip ${isPlaced ? 'is-placed' : ''}`}
+                    onClick={() => togglePlaced(item)}
+                    title={isPlaced ? '收起这件陈设' : '摆回房间'}
+                  >
+                    <img src={item.image} alt="" />
+                    <span>
+                      <strong>{item.name}</strong>
+                      <small>{isPlaced ? '已摆上' : '收着'}</small>
+                    </span>
+                    <Icon name={isPlaced ? 'check' : 'plus'} size={14} />
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === 'shop' && (
+        <section className="v3-life-section">
+          <div className="v3-shelf-tabs" aria-label="小铺分区">
+            {LIFE_CATEGORIES.map((cat) => (
+              <button
+                type="button"
+                key={cat.id}
+                className={shelf === cat.id ? 'is-active' : ''}
+                onClick={() => chooseShelf(cat.id)}
+              >
+                <span>{cat.icon}</span> {cat.name}
               </button>
             ))}
           </div>
-          <label className="owned-toggle">
-            <input type="checkbox" checked={hideOwned} onChange={(event) => setHideOwned(event.target.checked)} />
-            <span>只看还没拥有的</span>
-          </label>
-        </div>
 
-        {remainingItems === 0 ? (
-          <div className="all-owned-banner panel">
-            <span className="all-owned-icon">🏡</span>
-            <div>
-              <h3>整间小铺，都被你认真带回家了。</h3>
-              <p>从一杯热茶到一间小画室，你已经拥有了全部 {LIFE_ITEMS.length} 件小东西。小日子没有排行榜，但你把它过得很好。</p>
-            </div>
-          </div>
-        ) : (
-          <div className="shop-grid">
-            {visibleItems.map((item) => {
-              const owned = life.itemsOwned.includes(item.id)
-              const affordable = life.walletFen >= item.priceFen
-              const shortfall = item.priceFen - life.walletFen
-              const category = LIFE_CATEGORIES.find((entry) => entry.id === item.category)
+          <div className="v3-shop-grid">
+            {shelfItems.map((item) => {
+              const isOwned = life.itemsOwned.includes(item.id)
+              const canAfford = life.walletFen >= item.priceFen
               return (
-                <article className={`life-item-card panel ${owned ? 'owned' : ''} ${!affordable && !owned ? 'unaffordable' : ''}`} key={item.id}>
-                  <div className="life-item-top">
-                    <span className="life-item-icon">{item.icon}</span>
-                    <span className="life-item-cat">
-                      {category?.icon} {category?.name}
-                    </span>
-                    {owned && (
-                      <span className="life-item-owned">
-                        <Icon name="check" size={13} /> 已拥有
-                      </span>
-                    )}
+                <article key={item.id} className={`v3-shop-card ${isOwned ? 'is-owned' : ''}`}>
+                  <div className="v3-shop-photo">
+                    <img src={item.image} alt={item.name} loading="lazy" />
+                    <span className="v3-shop-chip">{ITEM_CHIP[item.trait] ?? '生活'}</span>
+                    {isOwned && <span className="v3-shop-owned">已拥有</span>}
                   </div>
-                  <h3>{item.name}</h3>
-                  <p className="life-item-blurb">{item.blurb}</p>
-                  <div className="life-item-bonus">
-                    <Icon name={QUALITY_ICON[item.category]} size={14} />
-                    <span>
-                      {QUALITY_NAME[item.quality]} <b>+{item.bonus}</b>
-                    </span>
-                  </div>
-                  <div className="life-item-foot">
-                    <strong className="life-item-price">{formatMoney(item.priceFen)}</strong>
-                    {owned ? (
-                      <span className="life-item-owned-label">已在你的小日子里</span>
-                    ) : affordable ? (
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setPendingItem(item)}>
-                        添置 <Icon name="bag" size={14} />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm short-btn"
-                        onClick={() => setToast({ id: Date.now(), kind: 'info', text: `生活钱包还差 ${formatMoney(shortfall)}。先回本局收手已实现的净盈利，或者继续把今天过完。` })}
-                      >
-                        还差 {formatMoney(shortfall)}
-                      </button>
-                    )}
+                  <div className="v3-shop-copy">
+                    <div className="v3-shop-title">
+                      <h3>{item.name}</h3>
+                      <strong>{formatMoney(item.priceFen)}</strong>
+                    </div>
+                    <p>{item.blurb}</p>
+                    <button
+                      type="button"
+                      disabled={isOwned}
+                      className={canAfford && !isOwned ? 'is-affordable' : ''}
+                      onClick={() => purchase(item)}
+                    >
+                      {isOwned ? '已在房间里' : canAfford ? `买下 · ${item.code}` : '钱还不够'}
+                    </button>
                   </div>
                 </article>
               )
             })}
           </div>
-        )}
-        {visibleItems.length === 0 && (
-          <div className="panel shop-empty">
-            <span>🔎</span>
-            <h3>这个筛选下没有更多小东西了。</h3>
-            <p>换个维度看看，或者取消“只看还没拥有的”。</p>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFilter('all'); setHideOwned(false) }}>
-              看全部
-            </button>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      <section className="owned-section panel">
-        <div className="card-head">
-          <div>
-            <div className="section-kicker">ALREADY IN YOUR DAYS</div>
-            <h2>已经带回家的</h2>
+      {tab === 'plans' && (
+        <section className="v3-life-section v3-plans-panel">
+          <div className="v3-plan-bill">
+            <div>
+              <span className="v3-life-eyebrow">次日生活开销</span>
+              <strong>{formatMoney(dailyCost)}</strong>
+            </div>
+            <div className="v3-plan-bill-side">
+              {discountPct > 0 && <s>原价 {formatMoney(rawCost)}</s>}
+              <span>钱包优先 · 不足时从交易现金补</span>
+              {life.lastBill && (
+                <small>
+                  上次实付 {formatMoney(life.lastBill.paidFen)} · {life.lastBill.note}
+                </small>
+              )}
+            </div>
           </div>
-          <span className="soft-tag">{ownedItems.length} 件 · 不会丢失</span>
-        </div>
-        {ownedItems.length > 0 ? (
-          <div className="owned-grid">
-            {ownedItems.map((item) => (
-              <div className="owned-item-card" key={item.id}>
-                <span className="owned-item-icon">{item.icon}</span>
-                <div>
-                  <strong>{item.name}</strong>
-                  <p>{item.blurb}</p>
+
+          <div className="v3-plan-groups">
+            {LIFE_CATEGORY_META.map((meta) => (
+              <div key={meta.id} className="v3-plan-group">
+                <div className="v3-plan-heading">
+                  <span className="v3-plan-icon">{meta.icon}</span>
+                  <div>
+                    <strong>{meta.name}</strong>
+                    <small>状态 {life.care[meta.id]}</small>
+                  </div>
+                  <div className="v3-care-bar" aria-hidden="true">
+                    <i style={{ width: `${Math.min(100, life.care[meta.id])}%` }} />
+                  </div>
                 </div>
-                <span className="soft-tag outlined">{item.tag}</span>
+                <div className="v3-plan-options">
+                  {DAILY_PLANS[meta.id].map((plan) => {
+                    const active = life.plans[meta.id] === plan.id
+                    return (
+                      <button
+                        type="button"
+                        key={plan.id}
+                        className={active ? 'is-active' : ''}
+                        onClick={() => choosePlan(meta.id, plan.id)}
+                        aria-pressed={active}
+                      >
+                        <strong>{plan.name}</strong>
+                        <span>{formatMoney(plan.priceFen)}</span>
+                        <small>状态 +{plan.gain}</small>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             ))}
           </div>
-        ) : (
-          <div className="empty-inline">
-            <span className="empty-stamp">来日方长</span>
-            <p>
-              还没添置第一件小东西。等这一局有落袋的净盈利时，收一点到生活钱包
-              {cheapestUnlocked ? `，第一杯热茶只要 ${formatMoney(cheapestUnlocked.priceFen)}。` : '，然后从小铺里挑一件喜欢的。'}
-            </p>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      <section className="life-footnote">
-        <span>🌱</span>
-        <p>
-          <strong>小提示：</strong>“收手”只会转走已卖出并扣除费用后的净盈利，不会卖掉你的持仓，也不会让本局结束。但生活钱包里的钱一旦添置了小东西，就不会再拿回去补仓——这是这个小世界温柔而坚定的规则。
-        </p>
-      </section>
-
-      <Modal
-        open={pendingItem !== null}
-        onClose={() => setPendingItem(null)}
-        eyebrow="A SMALL DECISION · 添置确认"
-        title={pendingItem ? `把「${pendingItem.name}」带回家？` : ''}
-        icon="gift"
-        size="sm"
-        footer={
-          <>
-            <button type="button" className="btn btn-ghost" onClick={() => setPendingItem(null)}>
-              再想想
-            </button>
-            <button type="button" className="btn btn-primary" onClick={confirmBuy}>
-              <Icon name="heart" size={16} /> 用 {pendingItem ? formatMoney(pendingItem.priceFen) : ''} 添置
-            </button>
-          </>
-        }
-      >
-        {pendingItem && (
-          <div className="confirm-purchase">
-            <span className="confirm-purchase-icon">{pendingItem.icon}</span>
-            <p>{pendingItem.blurb}</p>
-            <p className="confirm-purchase-hint">{pendingItem.tag} · 永久属于你，买下后不可退换，也不会从生活里消失。</p>
-            <div className="confirm-purchase-bill">
-              <span>现在的生活钱包</span>
-              <strong>{formatMoney(life.walletFen)}</strong>
-              <span>添置之后</span>
-              <strong>{formatMoney(life.walletFen - pendingItem.priceFen)}</strong>
+      {notice && <div className="v3-life-toast" role="status">{notice}</div>}
+      {flash && (
+        <div className="v3-life-flash" role="status" aria-live="polite">
+          <div className="v3-flash-card">
+            <img src={flash.item.image} alt="" />
+            <div>
+              <span>{flash.action}</span>
+              <strong>{flash.item.name}</strong>
             </div>
+            <b>摆上了!</b>
           </div>
-        )}
-      </Modal>
-
-      <Modal
-        open={celebrating !== null}
-        onClose={() => setCelebrating(null)}
-        eyebrow="A LITTLE CEREMONY · 添置完成"
-        title="小日子，又厚了一点。"
-        icon="sparkles"
-        size="sm"
-        footer={
-          <button type="button" className="btn btn-primary btn-block" onClick={() => setCelebrating(null)}>
-            继续慢慢过日子 <Icon name="arrowRight" size={16} />
-          </button>
-        }
-      >
-        {celebrating && (
-          <div className="celebration-body">
-            <div className="celebration-burst" aria-hidden="true">
-              <i>✦</i>
-              <i>✧</i>
-              <i>·</i>
-              <i>✦</i>
-              <i>✧</i>
-              <i>·</i>
-              <i>✦</i>
-              <i>✧</i>
-            </div>
-            <span className="celebration-icon">{celebrating.icon}</span>
-            <h3>{celebrating.name}</h3>
-            <p>{celebrating.blurb}</p>
-            <div className="celebration-gain">
-              {QUALITY_EMOJI[celebrating.quality]} {QUALITY_NAME[celebrating.quality]} +{celebrating.bonus}
-              <span>·</span>
-              <span>生活钱包还剩 {formatMoney(life.walletFen)}</span>
-            </div>
-            <p className="celebration-note">这不是收益率，是一点点被认真对待的生活。</p>
-          </div>
-        )}
-      </Modal>
-      <Toast toast={toast} onClose={() => setToast(null)} />
-    </div>
+        </div>
+      )}
+    </main>
   )
 }

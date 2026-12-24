@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import {
+  LEGACY_ACTIVE_USER_KEY,
+  LEGACY_STORE_KEY,
+  PROFILE_STORAGE_KEY,
+  applyMorningLife,
   bankRunProfit,
-  createAccount,
-  emptyStore,
   finalizeRun,
-  loadStore,
-  makeFreshAccount,
-  persistStore,
+  loadProfile,
+  makeFreshProfile,
+  persistProfile,
   startNewRun,
-  verifyAccount,
-  writeAccount,
+  validateName,
 } from './account'
 import { createRun, equityFen, openMarket } from './engine'
-import { buyLifeItem, gradeForReturn, lifeOverview } from './life'
+import {
+  INITIAL_LIFE,
+  LIFE_ITEM_BY_ID,
+  buyLifeItem,
+  dailyCostFen,
+  gradeForReturn,
+  lifeOverview,
+  rawDailyCostFen,
+  setDailyPlan,
+  togglePlacedItem,
+} from './life'
 
 function memoryStorage() {
   const map = new Map<string, string>()
@@ -30,50 +41,51 @@ function memoryStorage() {
   }
 }
 
-async function makeAccount() {
-  const result = await createAccount(emptyStore(), '小明', 'secret1')
-  expect(result.error).toBeUndefined()
-  return { store: result.store, account: result.account! }
-}
-
-function withRun(account: ReturnType<typeof makeFreshAccount>) {
+function withRun(account: ReturnType<typeof makeFreshProfile>) {
   return { ...account, run: createRun({ mode: 'infinite', riskStyle: 'normal', seedLabel: 'ACCT' }) }
 }
 
-describe('local accounts', () => {
-  it('registers, hashes, rejects duplicates, and verifies passwords', async () => {
-    const { store, account } = await makeAccount()
-    expect(account.run).toBeNull()
-    expect(account.life.walletFen).toBe(0)
-    expect(store.accounts[0].passwordHashHex).not.toContain('secret1')
-    expect(store.accounts[0].passwordHashHex).toMatch(/^[0-9a-f]{64}$/)
-    const duplicate = await createAccount(store, '小明', 'another1')
-    expect(duplicate.error).toContain('已经有人')
-    const badName = await createAccount(store, 'a', 'secret1')
-    expect(badName.error).toBeTruthy()
-    const badPassword = await createAccount(store, '小红', '123')
-    expect(badPassword.error).toBeTruthy()
-    expect(await verifyAccount(store, '小明', 'wrong-pass')).toBeNull()
-    expect((await verifyAccount(store, '小明', 'secret1'))?.username).toBe('小明')
-    expect(await verifyAccount(store, '不存在的人', 'secret1')).toBeNull()
+describe('single local profile', () => {
+  it('validates the name and round-trips one profile through storage', () => {
+    expect(validateName('小明')).toBeNull()
+    expect(validateName('a')).toBeTruthy()
+    expect(validateName('')).toBeTruthy()
+    const profile = makeFreshProfile('小明')
+    expect(profile.run).toBeNull()
+    expect(profile.life.itemsOwned).toEqual([])
+    const storage = memoryStorage()
+    expect(persistProfile(storage, { ...profile, life: { ...profile.life, walletFen: 12345 } })).toBe(true)
+    const loaded = loadProfile(storage)
+    expect(loaded?.name).toBe('小明')
+    expect(loaded?.life.walletFen).toBe(12345)
+    expect(loadProfile(null)).toBeNull()
+    storage.setItem(PROFILE_STORAGE_KEY, '{broken')
+    expect(loadProfile(storage)).toBeNull()
   })
 
-  it('round-trips the store and updates a stored account without disturbing credentials', async () => {
-    const { store, account } = await makeAccount()
+  it('adopts a legacy multi-account save as the single local profile and stops the old 12-stock run', () => {
     const storage = memoryStorage()
-    const updated = { ...account, life: { ...account.life, walletFen: 12345 } }
-    const nextStore = writeAccount(store, updated)
-    expect(persistStore(storage, nextStore)).toBe(true)
-    const loaded = loadStore(storage)
-    expect(loaded.accounts[0].account.life.walletFen).toBe(12345)
-    expect(loaded.accounts[0].passwordHashHex).toBe(store.accounts[0].passwordHashHex)
-    expect(await verifyAccount(loaded, '小明', 'secret1')).not.toBeNull()
+    const oldRun = createRun({ mode: 'infinite', riskStyle: 'normal', seedLabel: 'OLD' })
+    const legacyAccount = {
+      ...makeFreshProfile('旧玩家'),
+      life: { ...INITIAL_LIFE, walletFen: 321, itemsOwned: ['taste-sunflower'], placedIds: ['taste-sunflower'] },
+      run: oldRun,
+    }
+    storage.setItem(LEGACY_STORE_KEY, JSON.stringify({ accounts: [{ username: '旧玩家', account: legacyAccount }] }))
+    storage.setItem(LEGACY_ACTIVE_USER_KEY, '旧玩家')
+    const migrated = loadProfile(storage)
+    expect(migrated?.name).toBe('旧玩家')
+    expect(migrated?.life.walletFen).toBe(321)
+    expect(migrated?.life.itemsOwned).toEqual(['monstera'])
+    expect(migrated?.run).toBeNull()
+    expect(storage.getItem(LEGACY_STORE_KEY)).toBeNull()
+    expect(storage.getItem(PROFILE_STORAGE_KEY)).toContain('旧玩家')
   })
 })
 
 describe('收手, accounting and restart', () => {
-  it('lets the player withdraw only realized net profit from free cash without closing the run', async () => {
-    const { account } = await makeAccount()
+  it('lets the player withdraw only realized net profit from free cash without closing the run', () => {
+    const account = makeFreshProfile('小明')
     const run = openMarket(withRun(account).run!)
     run.realizedPnlFen = 500_000
     run.cashFen += 500_000
@@ -90,8 +102,8 @@ describe('收手, accounting and restart', () => {
     expect(bankRunProfit(banked.account).payoutFen).toBe(0)
   })
 
-  it('caps withdrawal by free cash when realized profit has been reinvested', async () => {
-    const { account } = await makeAccount()
+  it('caps withdrawal by free cash when realized profit has been reinvested', () => {
+    const account = makeFreshProfile('小明')
     const run = openMarket(withRun(account).run!)
     run.realizedPnlFen = 500_000
     run.cashFen = 200_000
@@ -101,8 +113,8 @@ describe('收手, accounting and restart', () => {
     expect(banked.account.run!.cashedOutFen).toBe(200_000)
   })
 
-  it('finalizes a finished run, preserves already-banked money, records history and clears the active slot', async () => {
-    const { account } = await makeAccount()
+  it('finalizes a finished run, preserves already-banked money, records history and clears the active slot', () => {
+    const account = makeFreshProfile('小明')
     const run = openMarket(withRun(account).run!)
     run.realizedPnlFen = 500_000
     run.cashFen += 500_000
@@ -120,42 +132,86 @@ describe('收手, accounting and restart', () => {
     expect(settled.account.history).toHaveLength(1)
   })
 
-  it('starting a new run auto-settles the previous run and resets trading capital but not life items', async () => {
-    const { account } = await makeAccount()
+  it('starting a new run auto-settles the previous run, charges the first morning and keeps the room', () => {
+    const account = makeFreshProfile('小明')
     const run = openMarket(withRun(account).run!)
     run.realizedPnlFen = 300_000
     run.cashFen += 300_000
-    const withItems = { ...bankRunProfit({ ...account, run }).account }
-    // Pretend the player already spent part of the wallet on a small ritual.
-    const bought = buyLifeItem(withItems.life, 'taste-sunflower')
+    const banked = bankRunProfit({ ...account, run }).account
+    const rich = { ...banked, life: { ...banked.life, walletFen: 200_000 } }
+    const bought = buyLifeItem(rich.life, 'reading-lamp')
     expect(bought.ok).toBe(true)
-    const beforeRestart = { ...withItems, life: bought.life }
+    const beforeRestart = { ...rich, life: bought.life }
     const next = startNewRun(beforeRestart, { mode: 'fixed', totalDays: 20, riskStyle: 'calm', seedLabel: 'FRESH' })
     expect(next.run?.dayIndex).toBe(1)
     expect(next.run?.phase).toBe('morning')
-    expect(next.run?.cashFen).toBe(10_000_000)
     expect(next.history).toHaveLength(1)
     expect(next.history[0].finalEquityFen).toBe(10_300_000)
-    expect(next.life.itemsOwned).toContain('taste-sunflower')
-    expect(next.life.walletFen).toBe(300_000 - 2200)
+    expect(next.life.itemsOwned).toContain('reading-lamp')
+    expect(next.life.placedIds).toContain('reading-lamp')
+    // The first morning is already paid from the life wallet before a single order can be placed.
+    expect(next.run?.cashFen).toBe(10_000_000)
+    const expectedCost = dailyCostFen({ ...next.life, itemsOwned: bought.life.itemsOwned })
+    expect(next.life.walletFen).toBeGreaterThan(0)
+    expect(next.life.lastBill?.paidFen).toBe(expectedCost)
     expect(next.life.gamesPlayed).toBe(1)
   })
 })
 
-describe('life shop', () => {
-  it('buys an item once, refuses a second purchase or insufficient funds, and raises quality levels', () => {
-    const life = { ...makeFreshAccount('测试').life, walletFen: 20_000 }
-    const first = buyLifeItem(life, 'taste-sunflower')
+describe('morning life routine', () => {
+  it('pays living costs from the wallet first, then trading cash, and raises care when fully paid', () => {
+    const account = makeFreshProfile('小明')
+    const run = openMarket(withRun(account).run!)
+    const withWallet = { ...account, life: { ...account.life, walletFen: 2000 } }
+    const { account: next, run: nextRun } = applyMorningLife(withWallet, run)
+    const cost = dailyCostFen(account.life)
+    expect(next.life.walletFen).toBe(0)
+    expect(nextRun.cashFen).toBe(run.cashFen - (cost - 2000))
+    expect(next.life.lastBill?.fromWalletFen).toBe(2000)
+    expect(next.life.lastBill?.fromCashFen).toBe(cost - 2000)
+    expect(next.life.care.food).toBeGreaterThan(account.life.care.food)
+    expect(nextRun.lifeNote).toContain('生活开销')
+    // Applying the same morning again is a new morning, not deduplicated by this layer.
+    const again = applyMorningLife(next, nextRun)
+    expect(again.run.dayIndex).toBe(run.dayIndex)
+    expect(again.run.cashFen).toBeLessThan(nextRun.cashFen)
+  })
+})
+
+describe('room, shelf and daily plans', () => {
+  it('buys one photo-backed item, puts it in the room, toggles it, and refuses duplicates or empty wallets', () => {
+    const start = makeFreshProfile('测试')
+    const rich = { ...start.life, walletFen: 200_000 }
+    const first = buyLifeItem(rich, 'reading-lamp')
     expect(first.ok).toBe(true)
-    expect(first.life.walletFen).toBe(17_800)
-    expect(first.life.itemsOwned).toEqual(['taste-sunflower'])
-    expect(first.life.lifetimeSpentFen).toBe(2200)
+    expect(first.life.walletFen).toBe(200_000 - LIFE_ITEM_BY_ID['reading-lamp'].priceFen)
+    expect(first.life.itemsOwned).toEqual(['reading-lamp'])
+    expect(first.life.placedIds).toEqual(['reading-lamp'])
+    expect(first.life.lifetimeSpentFen).toBe(LIFE_ITEM_BY_ID['reading-lamp'].priceFen)
     const overview = lifeOverview(first.life)
-    expect(overview.qualities.find((q) => q.id === 'taste')?.score).toBe(1)
-    expect(overview.qualities.find((q) => q.id === 'taste')?.level).toBe(1)
-    expect(overview.totalScore).toBe(1)
-    expect(buyLifeItem(first.life, 'taste-sunflower').ok).toBe(false)
-    expect(buyLifeItem(first.life, 'taste-studio').ok).toBe(false)
+    expect(overview.ownedCount).toBe(1)
+    expect(overview.traits.find((trait) => trait.id === 'research')!.score).toBeGreaterThanOrEqual(3)
+    expect(buyLifeItem(first.life, 'reading-lamp').ok).toBe(false)
+    const empty = buyLifeItem(makeFreshProfile('穷').life, 'reading-lamp')
+    expect(empty.ok).toBe(false)
+    expect(empty.error).toContain('生活钱包')
+    const hidden = togglePlacedItem(first.life, 'reading-lamp')
+    expect(hidden.placedIds).toEqual([])
+    expect(togglePlacedItem(hidden, 'reading-lamp').placedIds).toEqual(['reading-lamp'])
+  })
+
+  it('changes daily cost by the chosen plan and keeps care within bounds after a morning', () => {
+    const life = makeFreshProfile('测试').life
+    const baseRaw = rawDailyCostFen(life)
+    const upgraded = setDailyPlan(life, 'food', 'food-slow')
+    expect(rawDailyCostFen(upgraded)).toBeGreaterThan(baseRaw)
+    expect(dailyCostFen(upgraded)).toBeGreaterThan(dailyCostFen(life))
+    expect(setDailyPlan(life, 'food', 'not-a-plan')).toBe(life)
+    const account = makeFreshProfile('测试')
+    const run = { ...createRun({ mode: 'infinite', riskStyle: 'normal', seedLabel: 'PLAN' }), phase: 'trading' as const }
+    const paid = applyMorningLife({ ...account, life: upgraded }, run)
+    expect(paid.account.life.care.food).toBeGreaterThan(life.care.food)
+    expect(paid.account.life.care.food).toBeLessThanOrEqual(100)
   })
 
   it('gives grades consistent with return bands', () => {

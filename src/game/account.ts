@@ -1,162 +1,100 @@
-import { cashOutAvailable, createRun, finishRun } from './engine'
-import { INITIAL_LIFE, gradeForReturn } from './life'
-import type { AccountData, FinishReason, NewRunOptions, RunHistoryItem, RunState } from './types'
+import { advanceToNextMorning, cashOutAvailable, createRun, finishRun } from './engine'
+import { rngFor } from './rng'
+import {
+  INITIAL_LIFE,
+  dailyCostFen,
+  gradeForReturn,
+  lifeBonuses,
+  nextCare,
+  normalizeLife,
+  rawDailyCostFen,
+} from './life'
+import type { AccountData, FinishReason, LifeState, NewRunOptions, RunHistoryItem, RunState } from './types'
 
-export const STORE_STORAGE_KEY = 'honglv-zhijian:store:v1'
-export const ACTIVE_USER_KEY = 'honglv-zhijian:active-user:v1'
-export const PBKDF2_ITERATIONS = 180_000
+export const PROFILE_STORAGE_KEY = 'honglv:profile:v2'
+export const LEGACY_STORE_KEY = 'honglv-zhijian:store:v1'
+export const LEGACY_ACTIVE_USER_KEY = 'honglv-zhijian:active-user:v1'
 const MAX_HISTORY = 60
-const USERNAME_PATTERN = /^[\u4e00-\u9fa5A-Za-z0-9_]{2,16}$/
+const NAME_PATTERN = /^[\u4e00-\u9fa5A-Za-z0-9_]{2,16}$/
 
-export interface StoredAccount {
-  username: string
-  saltHex: string
-  passwordHashHex: string
-  iterations: number
-  createdAt: number
-  account: AccountData
-}
+type ReadStorage = Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem' | 'setItem'>>
+type WriteStorage = Pick<Storage, 'setItem'>
 
-export interface StoreData {
-  version: 1
-  accounts: StoredAccount[]
-}
-
-export function emptyStore(): StoreData {
-  return { version: 1, accounts: [] }
-}
-
-export function validateUsername(username: string): string | null {
-  const trimmed = username.trim()
-  if (!trimmed) return '先起个名字吧。'
-  if (!USERNAME_PATTERN.test(trimmed)) return '用户名要 2–16 位，可以用中文、字母、数字和下划线。'
+export function validateName(rawName: string): string | null {
+  const name = rawName.trim()
+  if (!name) return '先写一个名字。'
+  if (!NAME_PATTERN.test(name)) return '2–16 位，中文、字母、数字或下划线。'
   return null
 }
 
-export function validatePassword(password: string): string | null {
-  if (password.length < 6) return '密码至少 6 位，给自己的小账户上把锁。'
-  if (password.length > 72) return '密码最长 72 位，太长容易把自己也绕晕。'
-  return null
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(new ArrayBuffer(hex.length / 2))
-  for (let i = 0; i < bytes.length; i += 1) {
-    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-  }
-  return bytes
-}
-
-function randomSaltHex(): string {
-  const bytes = new Uint8Array(16)
-  globalThis.crypto.getRandomValues(bytes)
-  return bytesToHex(bytes)
-}
-
-export async function hashPassword(password: string, saltHex: string, iterations: number): Promise<string> {
-  const subtle = globalThis.crypto?.subtle
-  if (!subtle) throw new Error('当前浏览器不支持本地密码加密，请换一个现代浏览器。')
-  const keyMaterial = await subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
-  const bits = await subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: hexToBytes(saltHex), iterations },
-    keyMaterial,
-    256,
-  )
-  return bytesToHex(new Uint8Array(bits))
-}
-
-export function makeFreshAccount(username: string): AccountData {
+export function makeFreshProfile(name: string): AccountData {
   const now = Date.now()
   return {
-    version: 1,
-    username,
+    version: 2,
+    name: name.trim(),
     createdAt: now,
-    life: { ...INITIAL_LIFE, itemsOwned: [] },
+    life: normalizeLife(INITIAL_LIFE),
     run: null,
     history: [],
     lastSavedAt: now,
   }
 }
 
-export async function createAccount(
-  store: StoreData,
-  rawUsername: string,
-  password: string,
-): Promise<{ store: StoreData; account?: AccountData; error?: string }> {
-  const username = rawUsername.trim()
-  const nameError = validateUsername(username)
-  if (nameError) return { store, error: nameError }
-  const passwordError = validatePassword(password)
-  if (passwordError) return { store, error: passwordError }
-  const key = username.toLowerCase()
-  if (store.accounts.some((entry) => entry.username.toLowerCase() === key)) {
-    return { store, error: '这个名字已经有人用啦，换一个试试。' }
+export function normalizeProfile(raw: unknown): AccountData | null {
+  if (!raw || typeof raw !== 'object') return null
+  const source = raw as Partial<AccountData> & { username?: string }
+  const name = typeof source.name === 'string' ? source.name.trim() : typeof source.username === 'string' ? source.username.trim() : ''
+  if (validateName(name)) return null
+  return {
+    version: 2,
+    name,
+    createdAt: Number(source.createdAt) || Date.now(),
+    life: normalizeLife(source.life),
+    run: source.run && typeof source.run === 'object' ? source.run : null,
+    history: Array.isArray(source.history) ? source.history.slice(0, MAX_HISTORY) : [],
+    lastSavedAt: Number(source.lastSavedAt) || Date.now(),
   }
-  const saltHex = randomSaltHex()
-  const passwordHashHex = await hashPassword(password, saltHex, PBKDF2_ITERATIONS)
-  const account = makeFreshAccount(username)
-  const entry: StoredAccount = {
-    username,
-    saltHex,
-    passwordHashHex,
-    iterations: PBKDF2_ITERATIONS,
-    createdAt: account.createdAt,
-    account,
-  }
-  return { store: { ...store, accounts: [...store.accounts, entry] }, account }
 }
 
-export function findAccount(store: StoreData, username: string): StoredAccount | undefined {
-  const key = username.trim().toLowerCase()
-  return store.accounts.find((entry) => entry.username.toLowerCase() === key)
-}
-
-function constantTimeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return diff === 0
-}
-
-export async function verifyAccount(
-  store: StoreData,
-  rawUsername: string,
-  password: string,
-): Promise<AccountData | null> {
-  const entry = findAccount(store, rawUsername)
-  if (!entry) {
-    // Do some work even for unknown names, so "user not found" is less obvious from timing alone.
-    try {
-      await hashPassword(password, '00000000000000000000000000000000', PBKDF2_ITERATIONS)
-    } catch {
-      // ignore
-    }
-    return null
-  }
+/** Load the single local save. If an older multi-account store exists, keep its active player's home and history. */
+export function loadProfile(storage: ReadStorage | null | undefined): AccountData | null {
+  if (!storage) return null
   try {
-    const hash = await hashPassword(password, entry.saltHex, entry.iterations)
-    return constantTimeEqualHex(hash, entry.passwordHashHex) ? entry.account : null
+    const raw = storage.getItem(PROFILE_STORAGE_KEY)
+    if (raw) return normalizeProfile(JSON.parse(raw))
+    const legacyRaw = storage.getItem(LEGACY_STORE_KEY)
+    if (!legacyRaw) return null
+    const legacy = JSON.parse(legacyRaw) as { accounts?: { username: string; account?: Partial<AccountData> }[] }
+    if (!Array.isArray(legacy.accounts) || legacy.accounts.length === 0) return null
+    const active = storage.getItem(LEGACY_ACTIVE_USER_KEY)
+    const entry = legacy.accounts.find((item) => item.username === active) ?? legacy.accounts[0]
+    if (!entry?.account) return null
+    const migrated = normalizeProfile({ ...entry.account, name: entry.username, version: 2 })
+    if (!migrated) return null
+    // The old 12-stock market cannot be safely continued under the 30-stock universe.
+    migrated.run = null
+    migrated.life.care = migrated.life.care ?? { food: 38, wear: 38, home: 38, move: 38 }
+    try {
+      storage.setItem?.(PROFILE_STORAGE_KEY, JSON.stringify(migrated))
+      storage.removeItem?.(LEGACY_STORE_KEY)
+      storage.removeItem?.(LEGACY_ACTIVE_USER_KEY)
+    } catch {
+      // Even if cleanup fails, the game can keep the loaded save in memory.
+    }
+    return migrated
   } catch {
     return null
   }
 }
 
-export function accountKey(username: string): string {
-  return username.trim().toLowerCase()
-}
-
-/** Replace the stored copy of an account (or insert it if missing). */
-export function writeAccount(store: StoreData, account: AccountData): StoreData {
-  const key = accountKey(account.username)
-  const index = store.accounts.findIndex((entry) => entry.username.toLowerCase() === key)
-  if (index === -1) return store
-  const nextAccounts = [...store.accounts]
-  nextAccounts[index] = { ...nextAccounts[index], account: { ...account, lastSavedAt: Date.now() } }
-  return { ...store, accounts: nextAccounts }
+export function persistProfile(storage: WriteStorage | null | undefined, profile: AccountData): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export interface SettlementResult {
@@ -171,10 +109,7 @@ export interface BankResult {
   payoutFen: number
 }
 
-/**
- * 收手：sweep only already-realized, unclaimed net profit that is sitting in available cash.
- * The money leaves the trading account's free cash and enters the life wallet; positions and orders stay untouched.
- */
+/** 收手：only realized, unclaimed net profit moves from available cash into the life wallet. */
 export function bankRunProfit(account: AccountData): BankResult {
   if (!account.run) return { account, payoutFen: 0 }
   const payoutFen = cashOutAvailable(account.run)
@@ -184,7 +119,7 @@ export function bankRunProfit(account: AccountData): BankResult {
     cashFen: account.run.cashFen - payoutFen,
     cashedOutFen: account.run.cashedOutFen + payoutFen,
   }
-  const life = {
+  const life: LifeState = {
     ...account.life,
     walletFen: account.life.walletFen + payoutFen,
     lifetimeWithdrawnFen: account.life.lifetimeWithdrawnFen + payoutFen,
@@ -196,7 +131,6 @@ export function bankRunProfit(account: AccountData): BankResult {
 }
 
 export function buildHistoryItem(run: RunState): RunHistoryItem {
-  // After finalizeRun() has swept the remaining eligible profit, cash + cashedOut is the run's total final wealth.
   const finalEquityFen = run.cashFen + run.cashedOutFen
   const totalReturnPct = run.initialCapitalFen > 0 ? ((finalEquityFen - run.initialCapitalFen) / run.initialCapitalFen) * 100 : 0
   const grade = gradeForReturn(totalReturnPct).grade
@@ -219,10 +153,7 @@ export function buildHistoryItem(run: RunState): RunHistoryItem {
   }
 }
 
-/**
- * Lock in a finished run: liquidate if needed, transfer all available realized profit to the life wallet,
- * append it to the account history, and clear the active run slot.
- */
+/** Lock in a finished run: liquidate, move eligible profit to the life wallet, archive it, and clear the active run. */
 export function finalizeRun(account: AccountData, fallbackReason: FinishReason = 'voluntary'): SettlementResult | null {
   const current = account.run
   if (!current) return null
@@ -239,23 +170,107 @@ export function finalizeRun(account: AccountData, fallbackReason: FinishReason =
   const history = alreadyRecorded
     ? account.history.map((item) => (item.id === historyItem.id ? historyItem : item))
     : [historyItem, ...account.history].slice(0, MAX_HISTORY)
-  const life = {
+  const life: LifeState = {
     ...account.life,
     walletFen: account.life.walletFen + payoutFen,
     lifetimeWithdrawnFen: account.life.lifetimeWithdrawnFen + payoutFen,
     gamesPlayed: alreadyRecorded ? account.life.gamesPlayed : account.life.gamesPlayed + 1,
   }
-  const nextAccount: AccountData = {
-    ...account,
-    run: null,
-    life,
-    history,
-    lastSavedAt: Date.now(),
+  return {
+    account: { ...account, run: null, life, history, lastSavedAt: Date.now() },
+    finishedRun: settledRun,
+    payoutFen,
+    historyItem,
   }
-  return { account: nextAccount, finishedRun: settledRun, payoutFen, historyItem }
 }
 
-/** Starting a new run settles any previous run first (banking its available realized profit). */
+/**
+ * Apply the morning life routine exactly once per day: pay today's living costs (wallet first, then trading cash),
+ * update care, add research points earned from the room and habits, and sometimes turn a small opportunity
+ * (high care / a bit of fortune) into a free research card. This is intentionally called from the account layer
+ * after the market engine generated the morning brief.
+ */
+export function applyMorningLife(account: AccountData, run: RunState): { account: AccountData; run: RunState } {
+  const life = account.life
+  const bonuses = lifeBonuses(life)
+  const rawCostFen = rawDailyCostFen(life)
+  const costFen = dailyCostFen(life)
+  const fromWalletFen = Math.min(life.walletFen, costFen)
+  const fromCashFen = Math.min(run.cashFen, Math.max(0, costFen - fromWalletFen))
+  const paidFen = fromWalletFen + fromCashFen
+  const fullyPaid = paidFen >= costFen
+
+  const care = fullyPaid ? nextCare(life) : Object.fromEntries(
+    Object.entries(life.care).map(([key, value]) => [key, Math.max(0, value - 2)]),
+  ) as LifeState['care']
+  const updatedLife: LifeState = {
+    ...life,
+    walletFen: life.walletFen - fromWalletFen,
+    care,
+  }
+
+  let nextRun: RunState = {
+    ...run,
+    cashFen: run.cashFen - fromCashFen,
+    researchPoints: run.researchPoints + (fullyPaid ? bonuses.researchPoints : 0),
+    morning: { ...run.morning, researchUsed: [...run.morning.researchUsed] },
+  }
+
+  const notes: string[] = []
+  if (costFen > 0) {
+    const discount = rawCostFen - costFen
+    notes.push(`生活开销 ¥${(costFen / 100).toFixed(costFen % 100 === 0 ? 0 : 2)}${discount > 0 ? `（省 ¥${(discount / 100).toFixed(discount % 100 === 0 ? 0 : 2)}）` : ''}`)
+  }
+  if (fullyPaid && bonuses.researchPoints > 0) notes.push(`研究点 +${bonuses.researchPoints}`)
+  if (fullyPaid && bonuses.allCareWell) {
+    nextRun = { ...nextRun, researchPoints: nextRun.researchPoints + 1 }
+    notes.push('四件日常都顾到了：研究点 +1')
+  }
+
+  if (fullyPaid && bonuses.luckChancePct > 0) {
+    const luckRoll = rngFor(run.seed, run.dayIndex, 'life-luck')()
+    if (luckRoll < bonuses.luckChancePct / 100) {
+      let revealed = false
+      for (const item of nextRun.morning.news) {
+        const key = `${item.id}:original`
+        if (item.cards.some((card) => card.id === 'original') && !nextRun.morning.researchUsed.includes(key)) {
+          nextRun = { ...nextRun, morning: { ...nextRun.morning, researchUsed: [...nextRun.morning.researchUsed, key] } }
+          revealed = true
+          break
+        }
+      }
+      if (revealed) notes.push('顺手翻到一条重点：省下 1 点研究点')
+    }
+  }
+  if (!fullyPaid) notes.push('今天的生活费没凑齐，状态有所下滑')
+  nextRun = { ...nextRun, lifeNote: notes.join(' · ') }
+
+  updatedLife.lastBill = {
+    runId: run.id,
+    dayIndex: run.dayIndex,
+    rawCostFen,
+    paidFen,
+    fromWalletFen,
+    fromCashFen,
+    careAfter: care,
+    note: fullyPaid ? '四件日常已结清' : '现金不足，待补',
+  }
+
+  return {
+    account: { ...account, life: updatedLife, run: nextRun, lastSavedAt: Date.now() },
+    run: nextRun,
+  }
+}
+
+/** Move from a closed day to the next morning, adding that morning's living costs and room benefits. */
+export function advanceRunDay(account: AccountData): AccountData {
+  const current = account.run
+  if (!current || current.phase !== 'closed') return account
+  const tomorrow = advanceToNextMorning(current)
+  return applyMorningLife(account, tomorrow).account
+}
+
+/** Starting a new run settles any previous run first, then charges the first morning's living costs. */
 export function startNewRun(account: AccountData, options: NewRunOptions): AccountData {
   let base = account
   if (account.run) {
@@ -264,59 +279,5 @@ export function startNewRun(account: AccountData, options: NewRunOptions): Accou
     if (settled) base = settled.account
   }
   const run = createRun(options)
-  return { ...base, run, lastSavedAt: Date.now() }
-}
-
-export function loadStore(storage: Pick<Storage, 'getItem'> | null | undefined): StoreData {
-  if (!storage) return emptyStore()
-  try {
-    const raw = storage.getItem(STORE_STORAGE_KEY)
-    if (!raw) return emptyStore()
-    const parsed = JSON.parse(raw) as Partial<StoreData>
-    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.accounts)) return emptyStore()
-    const accounts = parsed.accounts.filter(
-      (entry): entry is StoredAccount =>
-        Boolean(
-          entry &&
-            typeof entry.username === 'string' &&
-            typeof entry.saltHex === 'string' &&
-            typeof entry.passwordHashHex === 'string' &&
-            typeof entry.iterations === 'number' &&
-            entry.account &&
-            typeof entry.account === 'object',
-        ),
-    )
-    return { version: 1, accounts }
-  } catch {
-    return emptyStore()
-  }
-}
-
-export function persistStore(storage: Pick<Storage, 'setItem'> | null | undefined, store: StoreData): boolean {
-  if (!storage) return false
-  try {
-    storage.setItem(STORE_STORAGE_KEY, JSON.stringify(store))
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function persistActiveUser(storage: Pick<Storage, 'setItem' | 'removeItem'> | null | undefined, username: string | null): void {
-  if (!storage) return
-  try {
-    if (username) storage.setItem(ACTIVE_USER_KEY, username)
-    else storage.removeItem(ACTIVE_USER_KEY)
-  } catch {
-    // Storage can be unavailable in private mode; the in-memory session still works.
-  }
-}
-
-export function readActiveUser(storage: Pick<Storage, 'getItem'> | null | undefined): string | null {
-  if (!storage) return null
-  try {
-    return storage.getItem(ACTIVE_USER_KEY)
-  } catch {
-    return null
-  }
+  return applyMorningLife(base, run).account
 }

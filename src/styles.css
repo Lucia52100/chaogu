@@ -52,7 +52,6 @@
 html {
   min-width: 320px;
   background: var(--paper);
-  scroll-behavior: smooth;
 }
 
 body {

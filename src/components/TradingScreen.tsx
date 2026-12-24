@@ -43,6 +43,7 @@ export interface TradingScreenProps {
   onCashOut: () => void
   onOpenRules: () => void
   onGoHome: () => void
+  onGoLife: () => void
   onRestart: () => void
   onFinish: () => void
 }
@@ -71,7 +72,7 @@ function finishReasonText(run: RunState): string {
   return '你选择在这一刻收手'
 }
 
-export function TradingScreen({ run, walletFen, onUpdateRun, onCashOut, onOpenRules, onGoHome, onRestart, onFinish }: TradingScreenProps) {
+export function TradingScreen({ run, walletFen, onUpdateRun, onCashOut, onOpenRules, onGoHome, onGoLife, onRestart, onFinish }: TradingScreenProps) {
   const [rulesOpen, setRulesOpen] = useState(false)
   const [cashOpen, setCashOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -87,6 +88,10 @@ export function TradingScreen({ run, walletFen, onUpdateRun, onCashOut, onOpenRu
     setCashOpen(true)
   }
 
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [run.phase])
+
   return (
     <div className="desk-shell">
       <header className="desk-topbar">
@@ -96,7 +101,7 @@ export function TradingScreen({ run, walletFen, onUpdateRun, onCashOut, onOpenRu
           </span>
           <div>
             <strong>红绿之间</strong>
-            <span>把行情，过成小日子</span>
+            <span>A 股模拟</span>
           </div>
         </div>
         <div className="desk-topbar-meta">
@@ -107,6 +112,9 @@ export function TradingScreen({ run, walletFen, onUpdateRun, onCashOut, onOpenRu
         <div className="desk-topbar-actions">
           <button type="button" className="desk-top-btn" onClick={onGoHome}>
             <Icon name="home" size={15} /> <span>主页</span>
+          </button>
+          <button type="button" className="desk-top-btn" onClick={onGoLife}>
+            <Icon name="shop" size={15} /> <span>小屋</span>
           </button>
           <button
             type="button"
@@ -410,6 +418,10 @@ function DeskBody({ run, onUpdateRun }: { run: RunState; onUpdateRun: (run: RunS
   const [qtyInput, setQtyInput] = useState(String(LOT_SIZE))
   const [error, setError] = useState<string | null>(null)
   const { toast, notify, clear } = useLocalToast()
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [tab])
 
   const stock = run.stocks[selectedId]
   const def = STOCK_BY_ID[selectedId]
@@ -1417,6 +1429,7 @@ function orderStatusLabel(status: RunState['orders'][number]['status']): string 
 }
 
 function NewsRecap({ run }: { run: RunState }) {
+  const [openId, setOpenId] = useState<string | null>(run.morning.news[0]?.id ?? null)
   return (
     <div className="trade-tab-body news-recap">
       <div className="recap-head">
@@ -1426,43 +1439,58 @@ function NewsRecap({ run }: { run: RunState }) {
         </div>
         <span className="recap-note">研究点余额 {run.researchPoints} · 研究卡已移到明天清晨</span>
       </div>
-      {run.morning.news.map((news) => (
-        <article className={`recap-card tone-${news.tone}`} key={news.id}>
-          <div className="recap-card-head">
-            <span className={`news-tag tone-${news.tone}`}>{news.tag}</span>
-            <span className="news-time">{news.time}</span>
-            <span className="news-source">{news.source}</span>
-          </div>
-          <h3>{news.headline}</h3>
-          <p>{news.summary}</p>
-          <div className="recap-stocks">
-            {news.stockIds.map((id) => {
-              const def = STOCK_BY_ID[id]
-              const stock = run.stocks[id]
-              if (!def || !stock) return null
-              const pct = stock.prevCloseFen > 0 ? ((stock.priceFen - stock.prevCloseFen) / stock.prevCloseFen) * 100 : 0
-              return (
-                <span key={id}>
-                  {def.name} <b className={pct >= 0 ? 'num-up' : 'num-down'}>{formatPct(pct)}</b>
-                </span>
-              )
-            })}
-          </div>
-          <div className="recap-cards">
-            {news.cards.map((card) => {
-              const unlocked = run.morning.researchUsed.includes(cardKey(news.id, card.id))
-              return (
-                <div key={card.id} className={`recap-research ${unlocked ? 'unlocked' : ''}`}>
-                  <strong>
-                    <Icon name={unlocked ? 'check' : 'lock'} size={14} /> {card.label}
-                  </strong>
-                  {unlocked ? <p>{card.content}</p> : <p>这张卡在这局开盘前没有被翻开。现在只能看到它的标题，明天会有新的晨报与研究机会。</p>}
+      {run.morning.news.map((news) => {
+        const open = openId === news.id
+        return (
+          <article className={`recap-card tone-${news.tone} ${open ? 'is-open' : ''}`} key={news.id}>
+            <button
+              type="button"
+              className="recap-toggle"
+              aria-expanded={open}
+              onClick={() => setOpenId(open ? null : news.id)}
+            >
+              <div className="recap-card-head">
+                <span className={`news-tag tone-${news.tone}`}>{news.tag}</span>
+                <span className="news-time">{news.time}</span>
+                <span className="news-source">{news.source}</span>
+              </div>
+              <h3>{news.headline}</h3>
+              <span className="recap-toggle-label">{open ? '收起' : '展开'}</span>
+            </button>
+            {open && (
+              <>
+                <p>{news.summary}</p>
+                <div className="recap-stocks">
+                  {news.stockIds.map((id) => {
+                    const def = STOCK_BY_ID[id]
+                    const stock = run.stocks[id]
+                    if (!def || !stock) return null
+                    const pct = stock.prevCloseFen > 0 ? ((stock.priceFen - stock.prevCloseFen) / stock.prevCloseFen) * 100 : 0
+                    return (
+                      <span key={id}>
+                        {def.name} <b className={pct >= 0 ? 'num-up' : 'num-down'}>{formatPct(pct)}</b>
+                      </span>
+                    )
+                  })}
                 </div>
-              )
-            })}
-          </div>
-        </article>
-      ))}
+                <div className="recap-cards">
+                  {news.cards.map((card) => {
+                    const unlocked = run.morning.researchUsed.includes(cardKey(news.id, card.id))
+                    return (
+                      <div key={card.id} className={`recap-research ${unlocked ? 'unlocked' : ''}`}>
+                        <strong>
+                          <Icon name={unlocked ? 'check' : 'lock'} size={14} /> {card.label}
+                        </strong>
+                        {unlocked ? <p>{card.content}</p> : <p>这张卡在这局开盘前没有被翻开。现在只能看到它的标题，明天会有新的晨报与研究机会。</p>}
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </article>
+        )
+      })}
     </div>
   )
 }

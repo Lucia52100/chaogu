@@ -1,0 +1,152 @@
+﻿[
+    {
+        "id":  "green-1",
+        "zh":  "龟背竹",
+        "file":  "/images/life/green-1.jpg",
+        "title":  "Monstera deliciosa - Wilhelma 01.jpg",
+        "artist":  "H. Zell",
+        "license":  "CC BY-SA 3.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by-sa/3.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Monstera_deliciosa_-_Wilhelma_01.jpg"
+    },
+    {
+        "id":  "green-2",
+        "zh":  "窗台仙人掌",
+        "file":  "/images/life/green-2.jpg",
+        "title":  "Cactus en pots.jpg",
+        "artist":  "Quinze2001",
+        "license":  "CC0",
+        "licenseUrl":  "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "source":  "https://commons.wikimedia.org/wiki/File:Cactus_en_pots.jpg"
+    },
+    {
+        "id":  "green-3",
+        "zh":  "窗边绿植角",
+        "file":  "/images/life/green-3.jpg",
+        "title":  "Potted plants on a windowsill overlooking a pier, Southworth ferry terminal area, Washington.jpg",
+        "artist":  "Z3lvs",
+        "license":  "CC0",
+        "licenseUrl":  "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "source":  "https://commons.wikimedia.org/wiki/File:Potted_plants_on_a_windowsill_overlooking_a_pier,_Southworth_ferry_terminal_area,_Washington.jpg"
+    },
+    {
+        "id":  "hobby-1",
+        "zh":  "胶片相机",
+        "file":  "/images/life/hobby-1.jpg",
+        "title":  "Canon Prima AF-7 35mm film camera.jpg",
+        "artist":  "Sgroey",
+        "license":  "CC BY-SA 4.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by-sa/4.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Canon_Prima_AF-7_35mm_film_camera.jpg"
+    },
+    {
+        "id":  "hobby-2",
+        "zh":  "黑胶唱机",
+        "file":  "/images/life/hobby-2.jpg",
+        "title":  "Technics SL-D20 Turntable.jpg",
+        "artist":  "Mlsra",
+        "license":  "CC BY-SA 3.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by-sa/3.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Technics_SL-D20_Turntable.jpg"
+    },
+    {
+        "id":  "hobby-3",
+        "zh":  "手冲咖啡组",
+        "file":  "/images/life/hobby-3.jpg",
+        "title":  "Chemex coffe drip system (26195835153).jpg",
+        "artist":  "Personal Creations",
+        "license":  "CC BY 2.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by/2.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Chemex_coffe_drip_system_(26195835153).jpg"
+    },
+    {
+        "id":  "home-1",
+        "zh":  "粗陶花瓶",
+        "file":  "/images/life/home-1.jpg",
+        "title":  "Flower Vase.jpg",
+        "artist":  "Adbh266",
+        "license":  "CC0",
+        "licenseUrl":  "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "source":  "https://commons.wikimedia.org/wiki/File:Flower_Vase.jpg"
+    },
+    {
+        "id":  "home-2",
+        "zh":  "手织地毯",
+        "file":  "/images/life/home-2.jpg",
+        "title":  "Navajo Ganado Rug 01.jpg",
+        "artist":  "Navajo artist",
+        "license":  "Public domain",
+        "licenseUrl":  null,
+        "source":  "https://commons.wikimedia.org/wiki/File:Navajo_Ganado_Rug_01.jpg"
+    },
+    {
+        "id":  "home-3",
+        "zh":  "纸灯",
+        "file":  "/images/life/home-3.jpg",
+        "title":  "Isamu Noguchi Luminaire Lanterne Akari 10 A Musée des Arts Décoratifs Paris.jpg",
+        "artist":  "THOR",
+        "license":  "CC BY 2.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by/2.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Isamu_Noguchi_Luminaire_Lanterne_Akari_10_A_Mus%C3%A9e_des_Arts_D%C3%A9coratifs_Paris.jpg"
+    },
+    {
+        "id":  "rest-1",
+        "zh":  "圆角茶几",
+        "file":  "/images/life/rest-1.jpg",
+        "title":  "Cozy living room setting with a yellow sofa and a coffee table adorned with cups and a flower pot.jpg",
+        "artist":  "Shixart1985",
+        "license":  "CC BY 2.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by/2.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Cozy_living_room_setting_with_a_yellow_sofa_and_a_coffee_table_adorned_with_cups_and_a_flower_pot.jpg"
+    },
+    {
+        "id":  "rest-2",
+        "zh":  "亚麻床品",
+        "file":  "/images/life/rest-2.jpg",
+        "title":  "Cozy modern bedroom with plush pillows and elegant drapes in bright daylight.jpg",
+        "artist":  "Shixart1985",
+        "license":  "CC BY 2.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by/2.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Cozy_modern_bedroom_with_plush_pillows_and_elegant_drapes_in_bright_daylight.jpg"
+    },
+    {
+        "id":  "rest-3",
+        "zh":  "旧皮阅读椅",
+        "file":  "/images/life/rest-3.jpg",
+        "title":  "Chesterfield club chair.jpg",
+        "artist":  "Didouner",
+        "license":  "CC BY-SA 3.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by-sa/3.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:Chesterfield_club_chair.jpg"
+    },
+    {
+        "id":  "study-1",
+        "zh":  "黄铜台灯",
+        "file":  "/images/life/study-1.jpg",
+        "title":  "US-NY-Armour-Stiner-House-interior-06.jpg",
+        "artist":  "DutchTreat",
+        "license":  "CC BY-SA 4.0",
+        "licenseUrl":  "https://creativecommons.org/licenses/by-sa/4.0",
+        "source":  "https://commons.wikimedia.org/wiki/File:US-NY-Armour-Stiner-House-interior-06.jpg"
+    },
+    {
+        "id":  "study-2",
+        "zh":  "整墙书架",
+        "file":  "/images/life/study-2.jpg",
+        "title":  "Simon Room mezzanine bookshelves.jpg",
+        "artist":  "MSwierenga",
+        "license":  "CC0",
+        "licenseUrl":  "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "source":  "https://commons.wikimedia.org/wiki/File:Simon_Room_mezzanine_bookshelves.jpg"
+    },
+    {
+        "id":  "study-3",
+        "zh":  "宽面书桌",
+        "file":  "/images/life/study-3.jpg",
+        "title":  "Pine Wooden Table Tap.jpg",
+        "artist":  "Kurtkaiser",
+        "license":  "CC0",
+        "licenseUrl":  "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "source":  "https://commons.wikimedia.org/wiki/File:Pine_Wooden_Table_Tap.jpg"
+    }
+]
