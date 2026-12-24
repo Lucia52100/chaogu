@@ -14,6 +14,10 @@ if (!existsSync(join(dist, 'index.html'))) {
 mkdirSync(pages, { recursive: true })
 rmSync(join(pages, 'assets'), { recursive: true, force: true })
 cpSync(join(dist, 'assets'), join(pages, 'assets'), { recursive: true })
+if (existsSync(join(dist, 'images'))) {
+  rmSync(join(pages, 'images'), { recursive: true, force: true })
+  cpSync(join(dist, 'images'), join(pages, 'images'), { recursive: true })
+}
 for (const file of ['index.html', 'favicon.svg']) {
   cpSync(join(dist, file), join(pages, file))
 }
